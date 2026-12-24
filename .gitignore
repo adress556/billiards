@@ -1,0 +1,17 @@
+node_modules/
+dist/
+dist-server/
+temp/
+.DS_Store
+.superpowers/
+dist-sim/
+dist-ai/
+release.jks
+keystore.properties
+build/
+site/dist/
+android/.gradle/
+android/local.properties
+android/build/
+android/app/build/
+android/app/src/main/assets/game/

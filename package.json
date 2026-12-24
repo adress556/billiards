@@ -1,0 +1,42 @@
+{
+  "name": "pool",
+  "version": "1.30.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:ai": "AI_BALANCE=1 vitest run tests/ai",
+    "typecheck": "tsc --noEmit",
+    "build:sim": "vite build -c vite.sim.config.ts",
+    "e2e:determinism": "npm run build:sim && node e2e/determinism.mjs",
+    "dev": "vite",
+    "build": "vite build",
+    "postbuild": "node tools/og.mjs",
+    "build:server": "vite build -c vite.server.config.ts",
+    "server": "npm run build && npm run build:server && node dist-server/index.js",
+    "preview": "vite preview",
+    "shots": "node e2e/shots.mjs",
+    "assets": "node tools/assets/build.mjs",
+    "perf": "node e2e/perf.mjs",
+    "e2e": "node e2e/run.mjs",
+    "audio": "node e2e/audio.mjs",
+    "build:ai": "vite build -c vite.ai.config.ts",
+    "ai:bench": "npm run build:ai && node e2e/ai-bench.mjs",
+    "ai:determinism": "npm run build:ai && node e2e/ai-determinism.mjs"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22",
+    "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
+    "playwright-core": "^1.65.1",
+    "three": "^0.187.0",
+    "typescript": "^7",
+    "vite": "^8.3.8",
+    "vitest": "^5"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.11.1",
+    "ws": "^8.23.0"
+  }
+}
