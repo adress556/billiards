@@ -8,13 +8,15 @@ import { addGlide, segBox } from './seg.ts'
 import { attr, prop, txt } from './retext.ts'
 import { AI_LEVELS, cleanName, EIGHT_RULES, LOCATIONS, NAME_MAX, type Location, type MenuMode } from './settings.ts'
 import type { AiLevel } from '../../../shared/ai/index.ts'
-import { CODE_ALPHABET, CODE_LENGTH } from '../../../shared/net/index.ts'
 import { CONTROLS_HELP, PAD_HELP, padHelpTitle, padLabels } from './hint.ts'
 import type { PadVendor } from '../input/pad-nav.ts'
 import { VERSION } from './about.ts'
 import { createDropdown, type Dropdown } from './dropdown.ts'
-import type { Account } from '../achievements/account.ts'
 import type { ProfileStore } from '../achievements/profiles.ts'
+
+/** Room-code alphabet and length (the offline build keeps a local copy so the menu never bundles the net module). */
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const CODE_LENGTH = 6
 
 /**
  * What the start menu sets up: the game, the mode (two players, against the computer, training), the players' names as
@@ -101,14 +103,10 @@ export function startMenu(o: {
   guide?: () => void
   achievements?: () => void
   about?: () => void
-  /** Optional Google account and player profiles: sign-in bar, player management shortcut and name autocomplete. */
-  account?: Account | null
+  /** Optional local player profiles: the player picker and name autocomplete (no account, no network). */
   profiles?: ProfileStore | null
-  /** The connection state (app/pwa.ts): offline the „Online“ mode is disabled with a hint. */
-  net?: { offline(): boolean; onChange(f: () => void): () => void }
 }): Modal {
-  const c: MenuChoice = { ...o.choice, names: [...o.choice.names], online: { action: o.choice.online?.action ?? 'create', code: o.choice.online?.code ?? '' } }
-  const room = c.online!
+  const c: MenuChoice = { ...o.choice, names: [...o.choice.names] }
   const body = document.createElement('div')
   body.className = 'menu-body'
   const names = document.createElement('fieldset')
@@ -171,36 +169,7 @@ export function startMenu(o: {
     c.eightRules = r
   })
   rulesSeg.classList.add('rules')
-  // online: create a room or join one by its code (typed in upper case, only the code's letters and digits)
-  const roomSeg = segment('online.room', 'menu-room', [['create', 'online.tabCreate'], ['join', 'online.tabJoin']], room.action, (a) => {
-    room.action = a
-    showMode()
-    if (a === 'join') codeInput.focus()
-  })
-  roomSeg.classList.add('room')
-  const codeField = document.createElement('label')
-  codeField.className = 'name-field code-field'
-  const codeInput = document.createElement('input')
-  codeInput.type = 'text'
-  codeInput.id = 'room-code'
-  codeInput.maxLength = CODE_LENGTH
-  codeInput.autocomplete = 'off'
-  codeInput.spellcheck = false
-  codeInput.inputMode = 'text'
-  codeInput.autocapitalize = 'characters'
-  prop(codeInput, 'placeholder', () => t('online.code'))
-  attr(codeInput, 'aria-label', () => t('online.code'))
-  codeInput.value = cleanCode(room.code)
-  codeInput.addEventListener('input', () => {
-    const v = cleanCode(codeInput.value)
-    if (v !== codeInput.value) codeInput.value = v
-    codeInput.removeAttribute('aria-invalid')
-  })
-  codeInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') play()
-  })
-  codeField.append(codeInput)
-  const playLabel = () => (c.mode === 'online' ? t(room.action === 'join' ? 'online.join' : 'online.create') : t('menu.play'))
+  const playLabel = () => t('menu.play')
   let shown = false
   /** Shows or hides a row; one that comes in after the menu opened slides in (`.row-in`, only in the open menu, at rest). */
   const show = (el: HTMLElement, on: boolean) => {
@@ -218,42 +187,20 @@ export function startMenu(o: {
     showMode()
   })
   const showMode = () => {
-    const v = menuShows(c.mode, room.action)
-    const joining = c.mode === 'online' && room.action === 'join'
-    show(gameSeg, !joining)
-    if (locSeg) show(locSeg, !joining)
+    const v = menuShows(c.mode)
     show(names, v.names)
     show(fields[1]!, v.name1)
     namesLegend.textContent = t(v.name1 ? 'menu.players' : 'menu.yourName')
     show(levels, v.level)
     show(help, v.help)
-    show(roomSeg, v.room)
-    show(codeField, v.code)
-    show(rulesSeg, rulesShown(c.kind, c.mode, room.action))
+    show(rulesSeg, rulesShown(c.kind, c.mode))
     const btn = document.getElementById('menu-play')
     if (btn) btn.textContent = playLabel()
   }
-  const modeSeg = segment('menu.mode', 'menu-mode', [['match', 'menu.match'], ['ai', 'menu.ai'], ['training', 'menu.training'], ['online', 'menu.online']], c.mode, (m) => {
+  const modeSeg = segment('menu.mode', 'menu-mode', [['match', 'menu.match'], ['ai', 'menu.ai'], ['training', 'menu.training']], c.mode, (m) => {
     c.mode = m
     showMode()
   })
-  const offlineHint = txt(document.createElement('p'), () => t('menu.onlineOffline'))
-  offlineHint.className = 'menu-help offline-hint gone'
-  offlineHint.id = 'menu-offline'
-  /** Online needs a connection: the radio is disabled with the hint while offline (a chosen „Online“ falls back). */
-  const showNet = () => {
-    const off = o.net?.offline() ?? false
-    const radio = modeSeg.querySelector<HTMLInputElement>('#menu-mode-online')!
-    radio.disabled = off
-    radio.closest('label')!.classList.toggle('disabled', off)
-    offlineHint.classList.toggle('gone', !off)
-    const next = modeWhenOffline(c.mode, off)
-    if (next !== c.mode) {
-      c.mode = next
-      modeSeg.querySelector<HTMLInputElement>(`#menu-mode-${next}`)!.checked = true
-      showMode()
-    }
-  }
   const syncPickers = () => {
     const has = (o.profiles?.list.length ?? 0) > 0
     for (let i = 0; i < pickers.length; i++) {
@@ -262,37 +209,6 @@ export function startMenu(o: {
     }
   }
   syncPickers()
-  const inAndroidApp = typeof navigator !== 'undefined' && /BillardAndroidApp\//.test(navigator.userAgent)
-  const acctBar = document.createElement('div')
-  acctBar.className = 'menu-account'
-  const drawAccount = () => {
-    acctBar.replaceChildren()
-    const st = o.account?.state
-    if (st?.enabled && !inAndroidApp) {
-      if (!st.signedIn) {
-        const a = txt(document.createElement('a'), () => t('acct.signIn'))
-        a.className = 'chip ach-signin'
-        a.id = 'menu-signin'
-        a.href = './api/google/start'
-        acctBar.append(a)
-      } else {
-        const status = txt(document.createElement('span'), () => (o.account?.state.syncing ? t('acct.syncing') : t('acct.signedInShort')))
-        status.className = 'menu-account-status'
-        status.id = 'menu-account-status'
-        acctBar.append(status)
-      }
-    }
-    if (o.achievements) {
-      const btn = txt(document.createElement('button'), () => t(st?.signedIn ? 'ach.manageAccount' : 'ach.manage'))
-      btn.type = 'button'
-      btn.className = 'chip'
-      btn.id = 'menu-players'
-      btn.addEventListener('click', o.achievements)
-      acctBar.append(btn)
-    }
-    acctBar.classList.toggle('gone', acctBar.childElementCount === 0)
-  }
-  drawAccount()
   const locSeg = o.onLocation
     ? segment(
         'settings.location',
@@ -306,32 +222,16 @@ export function startMenu(o: {
     gameSeg,
     ...(locSeg ? [locSeg] : []),
     modeSeg,
-    offlineHint,
-    roomSeg,
-    codeField,
     rulesSeg,
     levels,
     names,
     help,
-    acctBar,
   )
   let m: Modal | null = null
-  // the connection, account and profiles can change while the menu is open: follow them, and stop on close
-  const unsubscribe = o.net?.onChange(showNet)
-  const unsubAcct = o.account?.onChange(() => {
-    drawAccount()
-    syncPickers()
-  })
+  // the local profiles can change while the menu is open: follow them, and stop on close
   const unsubProfiles = o.profiles?.onChange(syncPickers)
   function play(): void {
-    if (c.mode === 'online' && o.net?.offline()) return
-    const done = finishChoice(c, [inputs[0]!.value, inputs[1]!.value], codeInput.value)
-    // a code has all its characters, or „Beitreten“ stays here with the field marked
-    if (done.mode === 'online' && done.online!.action === 'join' && done.online!.code.length !== CODE_LENGTH) {
-      codeInput.setAttribute('aria-invalid', 'true')
-      codeInput.focus()
-      return
-    }
+    const done = finishChoice(c, [inputs[0]!.value, inputs[1]!.value])
     m?.close()
     o.play(done)
   }
@@ -342,8 +242,6 @@ export function startMenu(o: {
     dismissible: false,
     onClose: () => {
       for (const p of pickers) p.destroy()
-      unsubscribe?.()
-      unsubAcct?.()
       unsubProfiles?.()
     },
     buttons: [
@@ -351,7 +249,7 @@ export function startMenu(o: {
       { label: () => t('menu.settings'), id: 'menu-settings', onClick: o.settings },
       ...menuExtras(o).map(([id, key, f]) => ({ label: () => t(key), id, extra: true, onClick: f })),
     ],
-    focus: () => (c.mode === 'online' && room.action === 'join' && codeInput.value.length !== CODE_LENGTH ? codeInput : document.getElementById('menu-play')),
+    focus: () => document.getElementById('menu-play'),
   })
   m.el.append(legalFooter())
   bindSettingsHold(m.el.querySelector('#menu-settings'), () => void stealthSettingsDialog())
@@ -360,7 +258,6 @@ export function startMenu(o: {
   if (savedScroll > 0) requestAnimationFrame(() => (m!.el.scrollTop = savedScroll))
   m.el.addEventListener('scroll', () => saveMenuScroll(m!.el.scrollTop), { passive: true })
   showMode()
-  showNet()
   shown = true
   return m
 }

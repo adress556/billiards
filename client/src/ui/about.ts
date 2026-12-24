@@ -1,6 +1,5 @@
 import changelogMd from '../../../CHANGELOG.md?raw'
 import { t, tf, type Key } from '../i18n.ts'
-import { BUILD } from '../net/version.ts'
 import { parseChangelog, type Release } from './changelog.ts'
 import { openModal, type Modal } from './dialogs.ts'
 import { bindLegalLinks, LEGAL_PAGES } from './legal.ts'
@@ -8,6 +7,8 @@ import { txt } from './retext.ts'
 
 /** The app's semver (package.json via the Vite `define`); "dev" when run from source. */
 export const VERSION: string = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev'
+/** The build id baked in by Vite; "dev" when run from source (offline copy, no net module needed). */
+const BUILD: string = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev'
 
 /** Everything the About dialog links to, in one place (pinned by tests/client/about.test.ts). */
 export const ABOUT = {

@@ -34,11 +34,7 @@ import { createTrajOverlay } from './ui/traj-overlay.ts'
 import { modalOpen } from './ui/dialogs.ts'
 import { loadSettings } from './ui/settings.ts'
 import { createAudio, renderAmbience, renderDemoReport, renderStroke } from './audio/engine.ts'
-import { Connection, ROOM_KEY, type WebSocketLike } from './net/connection.ts'
-import { OnlineGame } from './net/online.ts'
-import { BUILD } from './net/version.ts'
-import { eightRulesOf, gameHash, type EightRules, type GameKind } from '../../shared/game/index.ts'
-import { displayName } from './ui/menu.ts'
+import { eightRulesOf, type EightRules, type GameKind } from '../../shared/game/index.ts'
 import { createPwa } from './app/pwa.ts'
 import { txt } from './ui/retext.ts'
 import { createPadUi } from './app/pad-ui.ts'
@@ -47,7 +43,6 @@ import { NO_INTENTS } from './input/intents.ts'
 import { loadStealthConfig, RUMBLE_ACTIVATE, scaleRumble, StealthCheat, stealthLensEnabled, stealthRumbleEnabled } from './input/stealth-cheat.ts'
 import { bindSettingsHold } from './ui/stealth-settings.ts'
 import { clearLiveState, loadLiveState, saveLiveState } from './app/persist.ts'
-import { installNativeBridge } from './app/native-bridge.ts'
 import { controlsTourDialog, pickDevice, tourSeen } from './ui/controls-tour.ts'
 import { topModal } from './ui/dialogs.ts'
 import { setLegalIntercept } from './ui/legal.ts'
@@ -55,6 +50,8 @@ import { setLegalIntercept } from './ui/legal.ts'
 // Thin wiring. The parts: app/ (renderer, the table scene per game, stage per quality level, fixed views, the session =
 // demo or game, the flow = menus, dialogs, scoreboard, HUD, context loss, debug hooks), game/ (strokes: rules or
 // training), render/ (the picture), ui/ (menus, dialogs, scoreboard, settings). URL parameters: params.ts / CLAUDE.md.
+/** The build version (the same value as net/version.ts baked by Vite; kept local so the offline build bundles no net module). */
+const BUILD: string = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev'
 const settings = loadSettings()
 setLang(settings.lang)
 const syncTheme = (loc: typeof settings.location) => {
@@ -80,7 +77,7 @@ useNoReturn(params.get('debug') === '1' && params.get('noreturn') === '1')
 useOldFade(params.get('debug') === '1' && params.get('oldfade') === '1')
 useFlatNet(params.get('debug') === '1' && params.get('flatnet') === '1')
 placementDebug.floatCue = params.get('debug') === '1' && params.get('floatcue') === '1'
-const { kind: tableParam, freezeAt, view, demo, guides: guidesParam, guidesGiven, direct, ai: aiParam, online: onlineParam, room: roomParam } = readParams(params)
+const { kind: tableParam, freezeAt, view, demo, guides: guidesParam, guidesGiven, direct, ai: aiParam } = readParams(params)
 const { renderer, auto } = createRenderer(canvas, params, () => {
   loading.fail('error.webgl')
   window.AndroidBillard?.onError?.('WebGL not available')
@@ -142,67 +139,6 @@ const aiRunner = new AiRunner(params.get('debug') === '1' && params.get('aisync'
  * every new game of the same pairing swaps the break.
  */
 let pairing: { ai: AiLevel | null; first: Player } = { ai: aiParam, first: 0 }
-/**
- * The online room, if this page plays one: one connection per page, closed when the table or the mode changes. Its
- * `start` (the frame begins, also a rematch) sets up an `online` session on the room's game.
- */
-let online: OnlineGame | null = null
-/** Debug `&nohash=1`: the hashes are never compared (the browser check's broken variant). */
-const checkHash = !(params.get('debug') === '1' && params.get('nohash') === '1')
-/** Debug `&fakev=<v>`: this page claims another build version (the version check's e2e); otherwise the page's own. */
-const fakeVersion = params.get('debug') === '1' ? params.get('fakev') ?? undefined : undefined
-/**
- * Goes online: create a room or join one. `fresh` (the menu's „Raum erstellen“): a room this tab still holds is
- * forgotten first, so the new room is made instead of the old one resumed.
- */
-function goOnline(intent: { intent: 'create'; kind: GameKind; eightRules?: EightRules } | { intent: 'join'; code: string }, fresh = false, name = loadSettings().names[0] ?? ''): void {
-  dropOnline()
-  const localAssetHost = location.hostname === 'appassets.androidplatform.net'
-  const url = localAssetHost ? 'wss://billard.celox.io/ws' : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`
-  const conn = new Connection({
-    url,
-    socket: (u) => new WebSocket(u) as unknown as WebSocketLike,
-    now: () => Date.now(),
-    setTimeout: (f, ms) => setTimeout(f, ms),
-    clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
-    version: fakeVersion,
-  })
-  // before the socket opens (it opens asynchronously): no resume of the old room
-  if (fresh) conn.forget()
-  const room = new OnlineGame(conn, { runner: workerRunner, checkHash, version: fakeVersion })
-  online = room
-  room.on((e) => {
-    if (online !== room) return
-    // Sync host's room & table theme to both players as soon as the server reports it
-    if (room.location && (e.t === 'room' || e.t === 'start' || e.t === 'state')) {
-      syncTheme(room.location)
-      host.setLocation(room.location)
-      audio.setLocation(room.location)
-    }
-    // a new frame, or a resumed one (a reload in a room: `state` without `start`)
-    if (!(e.t === 'start' || (e.t === 'state' && host.session.mode !== 'online'))) return
-    menuUp = false
-    // the rules are the server's game's (the client never picks them for a room it plays in)
-    host.setGame(e.game.kind, 'online', e.game.rules.kind === '8ball' ? eightRulesOf(e.game.rules) : 'wpa')
-  })
-  room.begin(
-    intent.intent === 'create'
-      ? {
-          t: 'create',
-          kind: intent.kind,
-          name,
-          location: loadSettings().location,
-          ...(intent.kind === '8ball' && intent.eightRules ? { eightRules: intent.eightRules } : {}),
-        }
-      : { t: 'join', code: intent.code, name },
-  )
-}
-function dropOnline(): void {
-  online?.close()
-  online = null
-}
-/** Online and the frame not started yet (waiting for the second player): the table takes no input. */
-const onlineWaiting = () => online !== null && host.session.mode !== 'online'
 const hudHidden = view !== null || params.get('hud') === '0'
 /** The start menu waits over the table (no input on it) until a game is chosen. */
 let menuUp = !direct && !hudHidden
@@ -224,7 +160,7 @@ const pwa = createPwa({
   win: window,
   register: !isNativeApp && import.meta.env.PROD && !(params.get('debug') === '1' && params.get('nosw') === '1'),
   quiet: () =>
-    pointersDown === 0 && !host.session.pulling && !host.session.striking && !host.session.playing() && !host.session.aiOwns() && !(online !== null && online.over === null),
+    pointersDown === 0 && !host.session.pulling && !host.session.striking && !host.session.playing() && !host.session.aiOwns(),
   onUpdate: showToast,
 })
 updateToast.addEventListener('click', () => pwa.reload())
@@ -266,7 +202,7 @@ const host = createGameHost({
   level: auto.level,
   session: (t, mode, seed, eightRules) => ({
     canvas, camera, rig, table: t.table, kind: t.kind, mode, seed, eightRules, runner, demo, freezeAt,
-    lost: () => context.lost, blocked: () => menuUp || modalOpen() || nativePaused || onlineWaiting(), setCam, chosenCam: () => vw.chosen,
+    lost: () => context.lost, blocked: () => menuUp || modalOpen() || nativePaused, setCam, chosenCam: () => vw.chosen,
     cheat: () => cheat,
     padIntents: () => pad.intents(),
     padPower: () => !padHold && (padState?.().used ?? false),
@@ -285,18 +221,8 @@ const host = createGameHost({
       persistNow()
     },
     replayed: () => flow.replayed(),
-    ...(mode === 'online' && online?.seat != null
-      ? {
-          // own strokes through the server, the opponent's from it; training never runs online
-          runner: { run: online.run.bind(online), train: workerRunner.train.bind(workerRunner) },
-          ai: { player: online.seat === 0 ? 1 : 0, level: 0, runner: online.opponent, remote: true },
-          online,
-          first: 0,
-        } as const
-      : {
-          ai: mode === 'match' && pairing.ai !== null ? { player: 1, level: pairing.ai, runner: aiRunner } : null,
-          first: mode === 'match' ? pairing.first : 0,
-        }),
+    ai: mode === 'match' && pairing.ai !== null ? { player: 1, level: pairing.ai, runner: aiRunner } : null,
+    first: mode === 'match' ? pairing.first : 0,
     aiLock: !(params.get('debug') === '1' && params.get('ailock') === '0'),
     aiBlock: !(params.get('debug') === '1' && params.get('aiblock') === '0'),
     aimShare: params.get('debug') === '1' && params.get('aimshare') === '1',
@@ -315,7 +241,7 @@ const host = createGameHost({
     if (autoTour) {
       autoTour = false
       if (!tourSeen()) setTimeout(() => {
-        if (!menuUp && !modalOpen() && online === null) openTour()
+        if (!menuUp && !modalOpen()) openTour()
       }, 900)
     }
     audio.reset()
@@ -382,22 +308,13 @@ const flow = createFlow({
   hidden: hudHidden,
   settings,
   start(c) {
-    dropOnline()
     menuUp = false
     audio.unlockNow()
-    autoTour = c.mode !== 'online' && !isNativeApp && params.get('debug') !== '1'
+    autoTour = !isNativeApp && params.get('debug') !== '1'
     pairing = { ai: c.mode === 'ai' ? c.level : null, first: 0 }
-    if (c.mode === 'online') {
-      // the table behind shows the game chosen; the frame starts once the room has its second player
-      if (host.ts.kind !== c.kind || host.session.mode !== 'match') host.setGame(c.kind, 'match')
-      const o = c.online ?? { action: 'create', code: '' }
-      goOnline(o.action === 'join' ? { intent: 'join', code: o.code } : { intent: 'create', kind: c.kind, eightRules: c.eightRules ?? 'wpa' }, o.action === 'create', c.names[0])
-      return
-    }
     host.setGame(c.kind, c.mode === 'training' ? 'training' : 'match', c.eightRules ?? 'wpa')
   },
   preview(kind) {
-    dropOnline()
     pairing = { ai: null, first: 0 }
     if (kind !== host.ts.kind) host.setGame(kind, 'match')
   },
@@ -407,7 +324,6 @@ const flow = createFlow({
     host.setGame(host.ts.kind, host.session.mode)
   },
   mainMenu() {
-    dropOnline()
     clearLiveState()
     menuUp = true
     pairing = { ai: null, first: 0 }
@@ -432,38 +348,21 @@ const flow = createFlow({
   },
   menuOpen: () => menuUp,
   tour: () => openTour(),
-  room: () => online,
-  net: pwa,
-  reload: () => pwa.reload(),
 })
-/** The room this tab sits in (kept in sessionStorage by the connection): a reload resumes it. */
-function heldRoom(): string | null {
-  try {
-    const v = JSON.parse(sessionStorage.getItem(ROOM_KEY) ?? 'null') as { code?: unknown } | null
-    return v && typeof v.code === 'string' ? v.code : null
-  } catch {
-    return null
-  }
-}
-const canPersist = view === null && !direct && !hudHidden && !onlineParam && !demo && params.get('debug') !== '1'
+const canPersist = view === null && !direct && !hudHidden && !demo && params.get('debug') !== '1'
 function persistNow(): void {
-  if (!canPersist || online !== null) return
+  if (!canPersist) return
   if (menuUp) {
     saveLiveState({ v: 1, menuUp: true, mode: 'match', kind: host.ts.kind, pairing, cam: vw.chosen })
     return
   }
   const s = host.session
-  if (!s.interactive || s.mode === 'online') return
+  if (!s.interactive) return
   const snap = s.exportState()
-  saveLiveState({ v: 1, menuUp: false, mode: s.mode, kind: host.ts.kind, pairing, cam: vw.chosen, ...snap })
+  saveLiveState({ v: 1, menuUp: false, mode: s.mode === 'training' ? 'training' : 'match', kind: host.ts.kind, pairing, cam: vw.chosen, ...snap })
 }
-const held = !direct && !hudHidden ? heldRoom() : null
-const restored = canPersist && !held && roomParam === null ? loadLiveState() : null
-if (held && (roomParam === null || roomParam === held)) {
-  // a reload in a room: back to the seat without the menu (a refused resume ends in the menu with a message)
-  menuUp = false
-  goOnline({ intent: 'join', code: held })
-} else if (restored && !restored.menuUp && restored.game) {
+const restored = canPersist ? loadLiveState() : null
+if (restored && !restored.menuUp && restored.game) {
   menuUp = false
   pairing = { ...restored.pairing }
   if (CAM_MODES.includes(restored.cam)) vw.chosen = restored.cam
@@ -472,7 +371,7 @@ if (held && (roomParam === null || roomParam === held)) {
   host.session.restoreState(restored.game, restored.pots, restored.trainPots, restored.aim)
   setCam(vw.chosen)
   hud.update()
-} else if (menuUp && !isNativeApp) flow.openStart(tableParam === 'snooker' ? 'snooker' : '8ball', roomParam ?? undefined)
+} else if (menuUp && !isNativeApp) flow.openStart(tableParam === 'snooker' ? 'snooker' : '8ball')
 if (canPersist) {
   window.addEventListener('pagehide', persistNow)
   window.addEventListener('beforeunload', persistNow)
@@ -480,8 +379,6 @@ if (canPersist) {
     if (document.hidden) persistNow()
   })
 }
-// the online duel by URL without the menu (scripts and checks)
-if (onlineParam && view === null) goOnline(onlineParam.intent === 'create' ? { intent: 'create', kind: tableParam === 'snooker' ? 'snooker' : '8ball' } : onlineParam)
 // key G: the next guide level, saved with the settings (the settings panel shows it)
 bindGuideKey(() => flow.setGuides(GUIDE_LEVELS[(GUIDE_LEVELS.indexOf(guideLevel) + 1) % GUIDE_LEVELS.length]!), blocked)
 const toggleCheat = () => {
@@ -509,7 +406,7 @@ const pad = createPadUi({
   noFocus: padDebug && params.get('nopadfocus') === '1',
   ...(padForced === 'xbox' || padForced === 'playstation' ? { vendor: padForced } : {}),
   hold: padHold,
-  off: () => view !== null || hudHidden || menuUp || onlineWaiting(),
+  off: () => view !== null || hudHidden || menuUp,
   pause: () => flow.pause(),
   cycleCam: () => {
     if (!blocked()) cycleCam()
@@ -550,16 +447,7 @@ const debug = installDebug({
   pad: () => pad.state(),
   pwa: { state: () => ({ pending: pwa.pending, offline: pwa.offline(), toast: !updateToast.classList.contains('off'), build: BUILD, controlled: !!navigator.serviceWorker?.controller }), show: showToast },
   audio: { state: audio.state, renderLast: () => renderStroke(host.session.lastStroke(), host.ts.kind === 'snooker' ? 'snooker' : 'pool'), renderDemo: renderDemoReport, renderAmbience },
-  online: () => {
-    const o = online
-    if (!o) return null
-    const s = host.session
-    return {
-      status: o.status, code: o.code, seat: o.seat, started: o.started, names: [displayName(o.names[0], 0), displayName(o.names[1], 1)],
-      clock: o.clock, over: o.over, opponentAway: o.opponentAway, mismatches: o.mismatches, session: s.mode === 'online', versionState: o.versionState,
-      shotNo: s.shots.game.shotNo, hash: gameHash(s.shots.game), phase: s.phase(), opponentThinking: s.opponentThinking, aiOwns: s.aiOwns(),
-    }
-  },
+  online: () => null,
 })
 resize()
 configure(host.ts.levels.level)
@@ -684,79 +572,6 @@ function frame(now: number): void {
     frames++
   }
   if (frames > 0) loading.firstFrame()
-  nativeBridge?.tick(now)
   requestAnimationFrame(frame)
 }
-const nativeBridge = isNativeApp
-  ? installNativeBridge({
-      session: () => host.session,
-      kind: () => host.ts.kind,
-      location: () => loadSettings().location,
-      menuUp: () => menuUp,
-      paused: () => nativePaused,
-      setPaused: (on) => {
-        nativePaused = on
-      },
-      chosenCam: () => vw.chosen,
-      lens: () => lastLens as '' | 'good' | 'bad',
-      room: () => online,
-      start: (c, loc) => {
-        syncTheme(loc)
-        host.setLocation(loc)
-        audio.setLocation(loc)
-        dropOnline()
-        menuUp = false
-        audio.unlockNow()
-        pairing = { ai: c.mode === 'ai' ? c.level : null, first: 0 }
-        if (c.mode === 'online') {
-          if (host.ts.kind !== c.kind || host.session.mode !== 'match') host.setGame(c.kind, 'match')
-          const o = c.online ?? { action: 'create', code: '' }
-          goOnline(o.action === 'join' ? { intent: 'join', code: o.code } : { intent: 'create', kind: c.kind, eightRules: c.eightRules ?? 'wpa' }, o.action === 'create', c.names[0])
-          return
-        }
-        host.setGame(c.kind, c.mode === 'training' ? 'training' : 'match', c.eightRules ?? 'wpa')
-      },
-      preview: (kind, loc) => {
-        syncTheme(loc)
-        host.setLocation(loc)
-        audio.setLocation(loc)
-        if (kind !== host.ts.kind) host.setGame(kind, 'match')
-      },
-      restart: () => {
-        if (pairing.ai !== null && host.session.mode === 'match') pairing = { ...pairing, first: pairing.first === 0 ? 1 : 0 }
-        host.setGame(host.ts.kind, host.session.mode)
-      },
-      mainMenu: () => {
-        dropOnline()
-        clearLiveState()
-        menuUp = true
-        pairing = { ai: null, first: 0 }
-        const loc = loadSettings().location
-        syncTheme(loc)
-        host.setLocation(loc)
-        audio.setLocation(loc)
-        host.setGame(host.ts.kind, 'match')
-      },
-      cycleCam,
-      toggleStealthLens: () => {
-        if (blocked()) return
-        const key = stealthPlayerKey()
-        if (!key) return
-        const on = stealthCheat.toggle(key, 'lens')
-        flashLens(on ? 'good' : 'bad')
-      },
-      applySettings: (s, prev) => {
-        if (s.lang !== prev.lang) setLang(s.lang)
-        if (s.guides !== prev.guides) guideLevel = s.guides
-        if (s.location !== prev.location) {
-          syncTheme(s.location)
-          host.setLocation(s.location)
-          audio.setLocation(s.location)
-        }
-        if (s.volume !== prev.volume || s.sound !== prev.sound) audio.setLevel(s.volume, s.sound)
-        if (s.ambience !== prev.ambience) audio.setAmbience(s.ambience)
-        if (s.quality !== prev.quality && !params.has('q') && auto.pin(s.quality === 'auto' ? null : s.quality)) host.ts.levels.request(auto.level)
-      },
-    })
-  : null
 requestAnimationFrame(frame)

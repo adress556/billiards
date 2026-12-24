@@ -1,9 +1,6 @@
 import { Vector3, type PerspectiveCamera } from 'three'
 import type { SimEvent, Table, Vec2 } from '../../../shared/sim/index.ts'
 import { gameHash, needsCall, needsNomination, type EightRules, type Game, type GameKind, type PlayInput, type PlayResult, type Player, type PotEntry } from '../../../shared/game/index.ts'
-import type { OnlineGame } from '../net/online.ts'
-import type { LivePose } from '../../../shared/net/index.ts'
-import { AdoptQueue } from '../net/adopt.ts'
 import type { AiLevel } from '../../../shared/ai/index.ts'
 import { AiTurn, MIN_THINK, type AiAction, type AiThinker } from '../game/ai-turn.ts'
 import { firstContact, guideLines, type Contact } from '../aim/predict.ts'
@@ -109,9 +106,7 @@ export interface SessionDeps {
    * same turn machinery shows the opponent: `remote`, `runner` = the room's move source (no R9, no minimum think).
    */
   ai?: { player: Player; level: AiLevel; runner: AiThinker; remote?: boolean } | null
-  /** Online: the room (its server state is adopted, own decisions are sent, the end and the names come from it). */
-  online?: OnlineGame | null
-  /** Debug only (`&ailock=0`): the person's input is not locked during the computer's turn (the e2e counter variant). */
+  /** The 8-ball rules of a match (default WPA). */
   aiLock?: boolean
   /** Debug only (`&aimshare=1`): one set of spin and elevation for everyone, the computer included (the e2e counter variant). */
   aimShare?: boolean
@@ -175,13 +170,6 @@ export function createSession(d: SessionDeps) {
   const shots: Ctl = training
     ? new TrainingController(d.kind, d.seed, d.runner, wornInit)
     : new ShotController(d.kind, d.seed, d.runner, d.first ?? 0, d.eightRules ?? 'wpa', wornInit)
-  const online = d.mode === 'online' ? (d.online ?? null) : null
-  // online: the game is the server's (as started or resumed)
-  /** Online: the server's pots list for position `g` (the trays of a reload or resync), if it sent one for it. */
-  const serverPots = (g: Game) => (d.noSeed ? undefined : online?.potsFor(g.shotNo))
-  if (online?.game && shots instanceof ShotController) shots.adopt(structuredClone(online.game), serverPots(online.game))
-  /** A server state waiting for the next moment of rest (ruling R5): after a playback, a failed or a refused stroke. */
-  const adoptQueue = new AdoptQueue()
   let snap: Snapshot = shots.snapshot(0)
   let playT = 0
   let strikes = 0
@@ -273,7 +261,7 @@ export function createSession(d: SessionDeps) {
   /** The computer is on turn now: the person's input on the table is locked. */
   const aiOn = (): boolean => aiTurn !== null && aiTurn.owns({ game: shots.game, phase: phase() })
   /** The person's input is locked while the computer is on turn (debug `&ailock=0`: not locked — the e2e counter variant). */
-  const locked = (): boolean => (d.aiLock !== false && aiOn()) || (online?.gone ?? false)
+  const locked = (): boolean => d.aiLock !== false && aiOn()
 
   let guide: GuideData | null = null
   let trajCache: { key: string; data: TrajectoryData } | null = null
@@ -430,7 +418,7 @@ export function createSession(d: SessionDeps) {
       aim.setElev(shot.elev)
       aimChanged()
     }
-    strike = { t: 0, from: shownPull, ready: false, hit: false, power: shot.power, place: byAi && online ? input.place : undefined }
+    strike = { t: 0, from: shownPull, ready: false, hit: false, power: shot.power }
     lastPower = shot.power
     strokeAim = { from: strike.place ?? cuePos(), to: contact ? (contact.kind === 'ball' ? contact.ball : contact.ghost) : null }
     aim.setPull(0)
@@ -445,7 +433,6 @@ export function createSession(d: SessionDeps) {
       strike = null
       atRest(snap.t)
       aimChanged()
-      adoptQueued()
     }
     shots.strike(input).then(
       (r) => {
@@ -454,7 +441,6 @@ export function createSession(d: SessionDeps) {
           if (r.reason === 'busy') {
             strike = null // a stroke is already on its way: this one is ignored
             aiTurn?.reset()
-            adoptQueued()
             return
           }
           console.warn('stroke rejected', r)
@@ -476,15 +462,12 @@ export function createSession(d: SessionDeps) {
         if (disposed) return
         console.warn('stroke failed', e) // a simulation timeout: start afresh rather than stop the page
         aiTurn?.reset()
-        // online the game is the server's: it is asked for, never restarted here
-        if (online) online.resync()
-        else if (shots instanceof ShotController) shots.reset((shots.game.seed + 1) >>> 0)
+        if (shots instanceof ShotController) shots.reset((shots.game.seed + 1) >>> 0)
         else shots.undo()
         atRest(0)
         strike = null
         suggest()
         newAim()
-        adoptQueued()
       },
     )
   }
@@ -523,9 +506,6 @@ export function createSession(d: SessionDeps) {
   /** After a shot: the balls rest, the result is told, the camera goes back to the player's choice. */
   function shotDone(): void {
     shots.finish()
-    const later = shots instanceof ShotController ? adoptQueue.take(shots.game) : null
-    if (later && shots instanceof ShotController && shots.adopt(later, serverPots(later))) aiTurn?.reset()
-    reseedPots()
     playClock = null
     rig.stroke(null)
     atRest(playT)
@@ -696,12 +676,7 @@ export function createSession(d: SessionDeps) {
   /** A rule decision (the dialog, or the computer's choice). Online an own one is sent; every one is hash-checked. */
   function decideNow(o: Parameters<ShotController['decide']>[0]) {
     if (!(shots instanceof ShotController)) return { ok: false as const, reason: 'noDecision' as const }
-    const shotNo = shots.game.shotNo
-    const turn = shots.game.rules.turn
-    // online an own decision is sent first; with the socket down it is not applied (the dialog stays, the resume state follows)
-    if (online && turn === online.seat && phase() === 'decide' && !online.decide(shotNo, o)) return { ok: false as const, reason: 'lost' as const }
     const r = shots.decide(o)
-    if (r.ok && online) online.verifyDecision(shotNo, gameHash(shots.game))
     if (r.ok) {
       atRest(snap.t)
       suggest()
@@ -716,13 +691,12 @@ export function createSession(d: SessionDeps) {
     if (!aiTurn || !(shots instanceof ShotController)) return
     if (own()) aimChanged()
     const s = aim.state
-    const rv = remoteView
     const act = aiTurn.update(dt, {
       game: shots.game,
       phase: phase(),
       // the computer waits for the camera's hold after a stroke too (the player sees where the balls stopped)
       blocked: (d.aiBlock !== false && d.blocked()) || d.lost() || replay !== null || strike !== null || rig.holding,
-      aim: rv ? { dir: rv.dir, a: rv.a, b: rv.b, elev: rv.elev } : { dir: s.dir, a: s.a, b: s.b, elev: s.elev },
+      aim: { dir: s.dir, a: s.a, b: s.b, elev: s.elev },
     })
     if (act) applyAi(act, shots)
     // a position the computer gave up (R9) is the person's: the ball-in-hand suggestion comes back
@@ -797,114 +771,12 @@ export function createSession(d: SessionDeps) {
     const s = aim.state
     return { ball: p, z: 0, dir: s.dir, elev: s.elev, a: s.a, b: s.b, back }
   }
-  /** Online opponent's live smoothed cue/aim state while it is their turn (never includes cheat trajectories). */
-  let remoteView: { dir: Vec2; back: number; a: number; b: number; elev: number } | null = null
-  let remoteGuide: GuideData | null = null
-  let remoteGuideKey = ''
-  let liveSentAt = -1
-  let liveLastKey = ''
-  let liveLastPhase = ''
-
-  function syncLive(dt: number): void {
-    if (!online || !interactive) return
-    const atRestPhase = !strike && !replay && phase() !== 'running'
-    // 1. Broadcast our own live aim/place/call pose (max ~30 Hz, deduplicated, immediate on phase/call switch, never sends cheat trajectory)
-    if (online.status === 'open' && !locked() && atRestPhase) {
-      remoteView = null
-      remoteGuide = null
-      remoteGuideKey = ''
-      const ph = phase()
-      if (ph === 'aim' || ph === 'nominate' || ph === 'place' || ph === 'call') {
-        const s = aim.state
-        const { x, y } = cuePos()
-        const place = { x, y }
-        const placeKey = `${x.toFixed(3)},${y.toFixed(3)}`
-        const callVal = shots instanceof ShotController ? shots.call : null
-        let pose: LivePose
-        let key: string
-        if (ph === 'place') {
-          pose = { phase: 'place', place }
-          key = `p|${placeKey}`
-        } else if (ph === 'call') {
-          pose = { phase: 'call', call: callVal, place }
-          key = `c|${callVal ?? ''}|${placeKey}`
-        } else {
-          const bk = cueBack()
-          pose = {
-            phase: 'aim',
-            dir: { x: s.dir.x, y: s.dir.y },
-            back: bk,
-            place,
-            a: s.a,
-            b: s.b,
-            elev: s.elev,
-            call: callVal,
-          }
-          key = `a|${s.dir.x.toFixed(4)},${s.dir.y.toFixed(4)}|${bk.toFixed(3)}|${s.a.toFixed(2)},${s.b.toFixed(2)}|${s.elev.toFixed(3)}|${callVal ?? ''}|${placeKey}`
-        }
-        const phaseSwitched = ph !== liveLastPhase
-        if (key !== liveLastKey && (phaseSwitched || liveSentAt < 0 || clock - liveSentAt >= 0.033)) {
-          liveLastKey = key
-          liveLastPhase = ph
-          liveSentAt = clock
-          online.sendLive(pose)
-        }
-      }
-      return
-    }
-    liveLastKey = ''
-    liveLastPhase = ''
-
-    // 2. Smoothly render the opponent's live pose on their turn
-    const rl = online.status === 'open' && aiOn() && atRestPhase ? online.opponentLive : null
-    if (!rl || rl.phase !== 'aim' || !rl.dir) {
-      remoteView = null
-      remoteGuide = null
-      remoteGuideKey = ''
-      return
-    }
-    const dl = Math.hypot(rl.dir.x, rl.dir.y)
-    if (dl < 1e-6) return
-    const tx = rl.dir.x / dl
-    const ty = rl.dir.y / dl
-    const tBack = rl.back ?? 0
-    const tA = rl.a ?? 0
-    const tB = rl.b ?? 0
-    const tElev = rl.elev ?? 0
-    if (!remoteView) {
-      remoteView = { dir: { x: tx, y: ty }, back: tBack, a: tA, b: tB, elev: tElev }
-    } else {
-      const k = 1 - Math.exp(-Math.max(0, dt) * 24)
-      const nx = remoteView.dir.x + (tx - remoteView.dir.x) * k
-      const ny = remoteView.dir.y + (ty - remoteView.dir.y) * k
-      const nl = Math.hypot(nx, ny) || 1
-      remoteView.dir = { x: nx / nl, y: ny / nl }
-      remoteView.back += (tBack - remoteView.back) * k
-      remoteView.a += (tA - remoteView.a) * k
-      remoteView.b += (tB - remoteView.b) * k
-      remoteView.elev += (tElev - remoteView.elev) * k
-    }
-    const p = rl.place ?? cuePos()
-    const gKey = `${shots.game.shotNo}|${p.x.toFixed(4)},${p.y.toFixed(4)}|${remoteView.dir.x.toFixed(4)},${remoteView.dir.y.toFixed(4)}|${remoteView.elev.toFixed(3)}`
-    if (gKey !== remoteGuideKey) {
-      remoteGuideKey = gKey
-      const w = shots.game.world
-      const balls = w.balls.map((b) => (b.id === 0 ? { ...b, p: { x: p.x, y: p.y }, z: 0, potted: false } : b))
-      const c = firstContact({ balls }, table, 0, remoteView.dir, p)
-      remoteGuide = { from: { x: p.x, y: p.y }, lines: guideLines(p, c, remoteView.dir), ghost: c?.kind === 'ball' ? c.ghost : null }
-      rig.aim(p, remoteView.dir, remoteView.elev, d.oldAim ? undefined : c?.kind === 'ball' ? [c.ghost, c.ball] : [])
-    }
-  }
-
   function cueView(): CueView | null {
     if (!interactive) return null
     if (strike) {
       const k = Math.min(1, strike.t / STRIKE_TIME)
       const cue = view((REST_GAP + strike.from) * (1 - k * k))
       return strike.place ? { ...cue, ball: strike.place } : cue
-    }
-    if (online && aiOn() && !replay && phase() !== 'running' && remoteView) {
-      return { ball: online.opponentLive?.place ?? cuePos(), z: 0, dir: remoteView.dir, elev: remoteView.elev, a: remoteView.a, b: remoteView.b, back: REST_GAP + remoteView.back }
     }
     return cueUp() ? view(REST_GAP + cueBack()) : null
   }
@@ -1113,46 +985,9 @@ export function createSession(d: SessionDeps) {
     return n ? c.divideScalar(n) : null
   }
 
-  /** Online: the server's state is parked and adopted at the next moment of rest (now, if the table rests). */
-  function adoptServer(g: Game): void {
-    adoptQueue.offer(g)
-    adoptQueued()
-  }
-  /** Adopts a parked server state if the table rests (no stroke on its way or playing) and it should replace the game. */
-  function adoptQueued(): void {
-    if (!(shots instanceof ShotController) || !adoptQueue.pending) return
-    if (strike || shots.phase === 'running') return
-    const g = adoptQueue.take(shots.game)
-    if (!g || !shots.adopt(g, serverPots(g))) return
-    aiTurn?.reset()
-    preview = null
-    refused = null
-    atRest(snap.t)
-    suggest()
-    newAim()
-  }
-  /**
-   * The server's pots list for the position the table rests on replaces the page's log (the server's truth, also after
-   * a stroke whose local picture differed). Not while a stroke runs: its log entry is the next position's.
-   */
-  function reseedPots(): void {
-    if (!(shots instanceof ShotController) || strike || shots.phase === 'running') return
-    const pots = serverPots(shots.game)
-    if (pots) shots.pots.seed(pots)
-  }
-  const offOnline = online?.on((e) => {
-    if (disposed || e.t === 'live') return
-    if (e.t === 'state') adoptServer(structuredClone(e.game))
-    else changed()
-    reseedPots()
-  })
-
   /** The picture now: the playback or the rest, with a ball being put by hand shown where it would go. */
   function shown(): Snapshot {
-    const remotePlace = online?.status === 'open' && aiOn() && !replay && phase() !== 'running'
-      ? online.opponentLive?.place
-      : undefined
-    const p = strike ? strike.place : remotePlace
+    const p = strike ? strike.place : undefined
     if (p) {
       return { t: snap.t, balls: snap.balls.map((b) => (b.id === 0 ? { ...b, x: p.x, y: p.y, z: 0, potted: false, out: false } : b)) }
     }
@@ -1240,14 +1075,11 @@ export function createSession(d: SessionDeps) {
     get opponentThinking(): boolean {
       return aiTurn?.opponentThinking ?? false
     },
-    /** Online: the room; null otherwise. */
-    online,
-    /** Debug: the computer player, its level and whether it thinks now; null without one (and online: the opponent is no computer). */
+    /** Debug: the computer player, its level and whether it thinks now; null without one. */
     aiState: () => (aiTurn && !aiTurn.remote ? { thinking: aiTurn.thinking, thinkT: aiTurn.thinkTime, level: aiTurn.level, player: aiTurn.player, active: aiOn(), raise: aiRaise } : null),
     guide: (): GuideData | null => {
       if (canAim()) return guide
       if (strike) return opponentStroke ? guide : null
-      if (online) return remoteGuide
       return aiOn() && cueUp() && aim.state.pull > 0 ? guide : null
     },
     trajectory,
@@ -1260,9 +1092,6 @@ export function createSession(d: SessionDeps) {
     marker(): { p: Vec2; state: MarkState; zone: Zone | null } | null {
       if (!interactive || strike || replay || d.blocked()) return null
       const z = phase() === 'place' ? zone() : null
-      if (online && aiOn() && phase() !== 'running' && online.opponentLive?.phase === 'place' && online.opponentLive.place) {
-        return { p: online.opponentLive.place, state: 'ok', zone: z }
-      }
       if (refused && refused.until > clock) return { p: refused.p, state: 'bad', zone: z }
       if (preview) return { p: preview.p, state: preview.from === 'place' && phase() === 'place' ? 'hint' : 'ok', zone: z }
       return null
@@ -1309,9 +1138,6 @@ export function createSession(d: SessionDeps) {
     },
     /** The called pocket's centre (for the marker on the table), or null. */
     calledPocket: (): Vec2 | null => {
-      if (online && aiOn() && online.opponentLive?.call !== undefined && online.opponentLive.call !== null) {
-        return table.pockets[online.opponentLive.call]?.c ?? null
-      }
       return shots instanceof ShotController && shots.call !== null && needsCall(shots.game) ? table.pockets[shots.call]!.c : null
     },
     /** A rule decision taken (match). */
@@ -1458,7 +1284,6 @@ export function createSession(d: SessionDeps) {
       if (own()) aimChanged()
       controls(dt)
       aiFrame(dt)
-      syncLive(dt)
       if (replay) {
         const t0 = replay.t
         snap = replay.advance(dt)
@@ -1517,7 +1342,6 @@ export function createSession(d: SessionDeps) {
       holdArmed = false
       rig.unhold()
       aiTurn?.reset()
-      offOnline?.()
     },
   }
 }

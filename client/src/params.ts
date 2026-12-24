@@ -1,4 +1,6 @@
-import { CODE_ALPHABET, CODE_LENGTH } from '../../shared/net/index.ts'
+/** Room-code alphabet and length (local copy; the offline build does not bundle the online protocol). */
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const CODE_LENGTH = 6
 /**
  * The page's URL parameters, checked. Wrong values never throw: they are dropped with a console warning and the page
  * falls back to what it does without them.
