@@ -104,6 +104,16 @@ const de: GuideSection[] = [
           'Kneipe: Versenkst du beim Anstoß nur Volle oder nur Halbe, gehört dir diese Gruppe. Fällt die 8 beim Anstoß, hast du sofort gewonnen, mit einem Foul dabei sofort verloren.',
         ],
       },
+      { p: 'Chinesisch (CBSA): Das Dreieck hat die 1 auf dem Fußpunkt, die 8 in der Mitte und hinten je eine Volle und eine Halbe. Für Anstoß, Gruppen und Fouls gilt:' },
+      {
+        ul: [
+          'Jeder Fehler beim Anstoß ist ein Foul (keine Kugel gefallen und weniger als vier Banden, Spielball versenkt oder vom Tisch, 8 vom Tisch). Die 8 kommt auf den Fußpunkt zurück; der Gegner wählt: selbst neu anstoßen, dich neu anstoßen lassen oder den Tisch mit Ball in Hand hinter der Kopflinie übernehmen.',
+          'Fällt die 8 beim Anstoß ohne Foul, kommt sie zurück und du spielst weiter; mit Foul wird sie nur zurückgesetzt, der Gegner bekommt Ball in Hand hinter der Kopflinie oder spielt den Tisch.',
+          'Der Tisch bleibt nach dem Anstoß offen. Die erste Gruppe, die fällt, gehört dir; fallen in einem Stoß beide Gruppen, wählst du deine Gruppe.',
+          'Die 8: Ist deine Gruppe weg, sagst du eine Tasche an und versenkst die 8 dort zum Sieg. Zu früh, in die falsche Tasche, vom Tisch oder mit einem Foul versenkt verliert.',
+          'Drei Fouls in Folge desselben Spielers verlieren das Spiel; nach dem zweiten Foul kommt eine Warnung.',
+        ],
+      },
     ],
   },
   {
@@ -254,6 +264,16 @@ const en: GuideSection[] = [
           'Pub: if you pot only solids or only stripes on the break, that group is yours. If the 8 drops on the break, you win at once; with a foul at the same time you lose at once.',
         ],
       },
+      { p: 'Chinese (CBSA): the rack has the 1 on the foot spot, the 8 in the middle and one solid and one stripe on the back corners. For the break, the groups and fouls:' },
+      {
+        ul: [
+          'Any mistake on the break is a foul (no ball potted and fewer than four cushions, cue ball potted or off the table, 8 off the table). The 8 goes back on the foot spot; your opponent chooses: break again himself, make you break again, or take the table with ball in hand behind the head string.',
+          'If the 8 drops on the break without a foul, it goes back and you play on; with a foul it is only re-spotted and your opponent gets ball in hand behind the head string or plays the table.',
+          'The table stays open after the break. The first group to drop is yours; if both groups drop in one shot, you choose your group.',
+          'The 8: once your group is gone, call a pocket and pot the 8 there to win. Too early, into the wrong pocket, off the table or together with a foul loses.',
+          'Three fouls in a row by the same player lose the frame; a warning comes after the second foul.',
+        ],
+      },
     ],
   },
   {
@@ -402,6 +422,16 @@ const zh: GuideSection[] = [
         ul: [
           'WPA 规则：开球后球桌总是开放。开球时 8 号落袋，则重新摆上，或重新开球。',
           '酒吧规则：开球时只落全色或只落花色，该组归你。开球时 8 号落袋即直接获胜；同时犯规则直接落败。',
+        ],
+      },
+      { p: '中式八球（CBSA 规则）：摆球时 1 号在置球点、8 号在第三排中间、两个底角一全一花。开球、定组与犯规如下：' },
+      {
+        ul: [
+          '开球必须有目标球落袋，或至少 4 颗目标球碰库；否则算开球犯规。开球犯规（未达标、白球落袋或落台、8 号落台）时，8 号自动重置到置球点，对手可选：自己重新开球、要求原开球方重新开球，或接受台面并获线后自由球。',
+          '开球进 8 号不算输：无犯规时 8 号重置到置球点，开球方继续击球；同时犯规时 8 号同样重置，白球仍在台上则对手可选线后自由球或接受台面，白球落袋或落台则直接获线后自由球。',
+          '开球后球桌保持开放，开球进球不定组；之后第一次合法进球确定球组。若同一杆同时打进全色和花色，由击球方选择自己的球组。',
+          '清完本组球后报袋打进 8 号获胜；提前进 8 号、8 号进错袋、8 号落台或打进 8 号同时犯规（开球除外）判负。',
+          '同一球员连续三次犯规直接判负本局，第二次犯规后会收到警告；该球员下一次合法且不犯规的击球后，犯规计数清零。',
         ],
       },
     ],

@@ -235,10 +235,10 @@ export function createScoreboard(root: HTMLElement): { render(m: HudModel | null
       d.className = 'sb-state'
       d.textContent = m.eight.breakShot ? t('hud.breakShot') : m.eight.open ? t('hud.openTable') : ''
       mid.append(d)
-      if (m.eight.rules === 'pub') {
+      if (m.eight.rules === 'pub' || m.eight.rules === 'chinese') {
         const r = document.createElement('div')
         r.className = 'sb-rules'
-        r.textContent = t('rules.short.pub')
+        r.textContent = t(m.eight.rules === 'pub' ? 'rules.short.pub' : 'rules.short.chinese')
         mid.append(r)
       }
     }

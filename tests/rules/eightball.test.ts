@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { decideEight, eightRulesOf, judgeEight, newEight, type EightOption, type EightState } from '../../shared/rules/eightball.ts'
+import { decideEight, eightRulesOf, groupOf, judgeEight, newEight, type EightOption, type EightState } from '../../shared/rules/eightball.ts'
+import { rackPool } from '../../shared/sim/racks.ts'
 import { placementFree } from '../../shared/rules/geometry.ts'
 import { poolSpots } from '../../shared/rules/spots.ts'
 import type { ShotFacts } from '../../shared/rules/types.ts'
@@ -408,5 +409,269 @@ describe('Kneipenregeln (pub)', () => {
     const g = { ...groups(), variant: 'pub' as const }
     expect(judge(g, facts({ firstHit: 8, potted: [{ id: 8, pocket: 2 }] }), [8, 9]).state).toMatchObject({ phase: 'over', winner: 1 })
     expect(decideEight({ ...pub, phase: 'decision', options: ['reRack'] }, 'reRack').variant).toBe('pub')
+  })
+})
+
+describe('Chinesisch (chinese, CBSA)', () => {
+  const cn = newEight(0, 'chinese')
+  const cn1 = newEight(1, 'chinese')
+  const openCn = (o: Partial<EightState> = {}): EightState => ({ ...cn, phase: 'open', ballInHand: 'none', ...o })
+  const groupsCn = (o: Partial<EightState> = {}): EightState => ({ ...cn, phase: 'groups', groups: ['solids', 'stripes'], ballInHand: 'none', ...o })
+
+  describe('Zustand und Aufbau', () => {
+    it('neuer Zustand: variant chinese, foulStreak 0/0; WPA bleibt ohne Zusatzfelder', () => {
+      expect(cn).toEqual({
+        kind: '8ball', variant: 'chinese', turn: 0, phase: 'break', groups: [null, null], ballInHand: 'kitchen', winner: null, options: [], foulStreak: [0, 0],
+      })
+      expect(eightRulesOf(cn)).toBe('chinese')
+      expect('variant' in newEight(0)).toBe(false)
+      expect('foulStreak' in newEight(0)).toBe(false)
+      expect('foulStreak' in newEight(0, 'pub')).toBe(false)
+      expect(eightRulesOf(newEight(1, 'chinese'))).toBe('chinese')
+    })
+    it('Dreieck: 1 auf dem Fußpunkt, 8 in der Mitte der 3. Reihe, hinten eine Volle und eine Halbe', () => {
+      const d = 2 * pool.R
+      const fx = pool.length / 4
+      const balls = rackPool(pool, () => 0, 'chinese')
+      expect(balls.map((b) => b.id)).toEqual([...Array(16).keys()])
+      const at = (id: number) => balls.find((b) => b.id === id)!
+      expect(at(1).p).toEqual({ x: fx, y: 0 })
+      expect(at(8).p.x).toBeCloseTo(fx + (2 * d * Math.sqrt(3)) / 2, 10)
+      expect(at(8).p.y).toBeCloseTo(0, 10)
+      const row4 = balls.filter((b) => b.id !== 0 && Math.abs(b.p.x - (fx + (4 * d * Math.sqrt(3)) / 2)) < 1e-9)
+      expect(row4).toHaveLength(5)
+      const low = row4.reduce((a, b) => (a.p.y < b.p.y ? a : b))
+      const high = row4.reduce((a, b) => (a.p.y > b.p.y ? a : b))
+      const corners = [low.id, high.id]
+      expect(corners.slice().sort((a, b) => a - b)).toEqual([7, 11])
+      expect(corners.map(groupOf).sort()).toEqual(['solids', 'stripes'])
+    })
+    it('WPA-Aufbau unverändert (beide Ecken Halbe), chinesisches Dreieck weicht ab', () => {
+      const wpa = rackPool(pool, () => 0)
+      const row4 = wpa.filter((b) => b.id !== 0 && Math.abs(b.p.x - (pool.length / 4 + 2 * (2 * pool.R) * Math.sqrt(3))) < 1e-9)
+      expect(row4.map((b) => b.id).sort((a, b) => a - b)).toEqual([11, 12, 13, 14, 15])
+      expect(row4.map((b) => groupOf(b.id))).toEqual(['stripes', 'stripes', 'stripes', 'stripes', 'stripes'])
+      expect(rackPool(pool, () => 0, 'pub')).toEqual(wpa)
+    })
+  })
+
+  describe('Anstoß', () => {
+    it('eine gelochte Kugel genügt; Tisch bleibt offen, Breaker bleibt dran, keine Gruppe', () => {
+      const v = judge(cn, facts({ firstHit: 1, potted: [{ id: 2, pocket: 0 }] }))
+      expect(v.foul).toBeNull()
+      expect(v.continues).toBe(true)
+      expect(v.notes).toEqual(['legalBreak'])
+      expect(v.placements).toEqual([])
+      expect(v.state).toMatchObject({ phase: 'open', turn: 0, groups: [null, null], ballInHand: 'none', options: [], foulStreak: [0, 0] })
+    })
+    it('vier Banden ohne Treffer: gültig, aber Wechsel, Tisch offen', () => {
+      const v = judge(cn, facts({ firstHit: 1, railBallsOnBreak: 4 }))
+      expect(v.foul).toBeNull()
+      expect(v.continues).toBe(false)
+      expect(v.notes).toEqual(['legalBreak'])
+      expect(v.state).toMatchObject({ phase: 'open', turn: 1, groups: [null, null] })
+    })
+    it('drei Banden ohne Treffer: Foul illegalBreak, Gegner wählt drei Optionen mit Kitchen', () => {
+      const v = judge(cn, facts({ firstHit: 1, railBallsOnBreak: 3 }))
+      expect(v.foul).toBe('illegalBreak')
+      expect(v.continues).toBe(false)
+      expect(v.notes).toEqual(['illegalBreak'])
+      expect(v.state).toMatchObject({
+        phase: 'decision', turn: 1, ballInHand: 'kitchen', groups: [null, null],
+        options: ['reBreakSelf', 'reBreakOpponent', 'bihKitchen'], foulStreak: [1, 0],
+      })
+    })
+    it('beide Gruppen auf dem Anstoß: Tisch bleibt offen, keine Gruppenwahl', () => {
+      const v = judge(cn, facts({ firstHit: 1, potted: [{ id: 2, pocket: 0 }, { id: 10, pocket: 1 }] }))
+      expect(v.foul).toBeNull()
+      expect(v.continues).toBe(true)
+      expect(v.notes).not.toContain('groupAssigned')
+      expect(v.state).toMatchObject({ phase: 'open', turn: 0, groups: [null, null], options: [] })
+    })
+    it('Entscheidungen nach Anstoß-Foul: bihKitchen / reBreakSelf / reBreakOpponent', () => {
+      const s = judge(cn, facts({ firstHit: 1, railBallsOnBreak: 3 })).state
+      expect(decideEight(s, 'bihKitchen')).toMatchObject({ phase: 'open', turn: 1, ballInHand: 'kitchen', groups: [null, null], variant: 'chinese', foulStreak: [1, 0], options: [] })
+      expect(decideEight(s, 'reBreakSelf')).toMatchObject({ phase: 'break', turn: 1, ballInHand: 'kitchen', variant: 'chinese', foulStreak: [1, 0], options: [] })
+      expect(decideEight(s, 'reBreakOpponent')).toMatchObject({ phase: 'break', turn: 0, ballInHand: 'kitchen', variant: 'chinese', foulStreak: [1, 0], options: [] })
+    })
+    it('gültiger Anstoß mit Scratch: Foul, Gegner wählt drei Optionen mit Kitchen', () => {
+      const v = judge(cn, facts({ firstHit: 1, railBallsOnBreak: 4, potted: [{ id: 5, pocket: 2 }], cueGone: true }))
+      expect(v.foul).toBe('cueBallPotted')
+      expect(v.notes).toEqual(['legalBreak'])
+      expect(v.placements).toEqual([])
+      expect(v.state).toMatchObject({ phase: 'decision', turn: 1, ballInHand: 'kitchen', options: ['reBreakSelf', 'reBreakOpponent', 'bihKitchen'] })
+    })
+    it('Spielball springt beim Anstoß vom Tisch: cueBallOffTable, gleiche drei Optionen', () => {
+      const v = judge(cn, facts({ firstHit: 1, railBallsOnBreak: 5, cueGone: true, cueOffTable: true }))
+      expect(v.foul).toBe('cueBallOffTable')
+      expect(v.state).toMatchObject({ phase: 'decision', turn: 1, ballInHand: 'kitchen', options: ['reBreakSelf', 'reBreakOpponent', 'bihKitchen'] })
+    })
+    it('Objektkugel (nicht die 8) springt beim Anstoß vom Tisch: Foul, Kugel bleibt draußen, drei Optionen', () => {
+      const v = judge(cn, facts({ firstHit: 1, railBallsOnBreak: 6, offTable: [3] }))
+      expect(v.foul).toBe('objectBallOffTable')
+      expect(v.placements).toEqual([])
+      expect(v.state).toMatchObject({ phase: 'decision', turn: 1, options: ['reBreakSelf', 'reBreakOpponent', 'bihKitchen'] })
+    })
+    it('8 springt beim Anstoß vom Tisch: Foul, 8 zurück auf den Fußpunkt, drei Optionen', () => {
+      const v = judge(cn, facts({ firstHit: 1, railBallsOnBreak: 6, offTable: [8] }))
+      expect(v.foul).toBe('objectBallOffTable')
+      expect(v.placements).toEqual([{ id: 8, p: foot }])
+      expect(v.state).toMatchObject({ phase: 'decision', turn: 1, ballInHand: 'kitchen', options: ['reBreakSelf', 'reBreakOpponent', 'bihKitchen'], winner: null })
+    })
+  })
+
+  describe('8 auf dem Anstoß', () => {
+    it('ohne Foul: 8 zurück auf den Fußpunkt, Breaker spielt weiter, kein Sieg', () => {
+      const v = judge(cn, facts({ firstHit: 1, potted: [{ id: 8, pocket: 1 }] }))
+      expect(v.foul).toBeNull()
+      expect(v.continues).toBe(true)
+      expect(v.notes).toEqual(['legalBreak', 'eightOnBreak'])
+      expect(v.placements).toEqual([{ id: 8, p: foot }])
+      expect(v.state).toMatchObject({ phase: 'open', turn: 0, ballInHand: 'none', options: [], winner: null, foulStreak: [0, 0] })
+    })
+    it('mit Scratch: kein Verlust, 8 zurück, direkt Ball in Hand hinter der Kopflinie für den Gegner', () => {
+      const v = judge(cn, facts({ firstHit: 1, potted: [{ id: 8, pocket: 1 }], cueGone: true }))
+      expect(v.foul).toBe('cueBallPotted')
+      expect(v.continues).toBe(false)
+      expect(v.notes).toEqual(expect.arrayContaining(['legalBreak', 'eightOnBreak']))
+      expect(v.placements).toEqual([{ id: 8, p: foot }])
+      expect(v.state).toMatchObject({ phase: 'open', turn: 1, ballInHand: 'kitchen', options: [], winner: null, foulStreak: [1, 0] })
+    })
+    it('mit Foul bei Spielball auf dem Tisch: Gegner wählt bihKitchen oder acceptTable, 8 zurück, kein Verlust', () => {
+      const v = judge(cn, facts({ firstHit: 1, potted: [{ id: 8, pocket: 1 }], offTable: [5] }))
+      expect(v.foul).toBe('objectBallOffTable')
+      expect(v.placements).toEqual([{ id: 8, p: foot }])
+      expect(v.state).toMatchObject({ phase: 'decision', turn: 1, ballInHand: 'none', options: ['bihKitchen', 'acceptTable'], winner: null, foulStreak: [1, 0] })
+      expect(decideEight(v.state, 'bihKitchen')).toMatchObject({ phase: 'open', turn: 1, ballInHand: 'kitchen', groups: [null, null], options: [], variant: 'chinese' })
+      expect(decideEight(v.state, 'acceptTable')).toMatchObject({ phase: 'open', turn: 1, ballInHand: 'none', groups: [null, null], options: [], variant: 'chinese' })
+      expect(v.state.options).not.toContain('reBreakSelf')
+      expect(v.state.options).not.toContain('reBreakOpponent')
+    })
+    it('zweites Foul: Warnung; drittes Foul auf dem Anstoß: Frame verloren', () => {
+      const second = judge({ ...cn, foulStreak: [1, 0] }, facts({ firstHit: 1, potted: [{ id: 8, pocket: 1 }], cueGone: true }))
+      expect(second.state).toMatchObject({ phase: 'open', foulStreak: [2, 0], winner: null })
+      expect(second.notes).toContain('foulWarning')
+      const third = judge({ ...cn, foulStreak: [2, 0] }, facts({ firstHit: 1, railBallsOnBreak: 3 }))
+      expect(third.foul).toBe('illegalBreak')
+      expect(third.notes).toEqual(expect.arrayContaining(['threeFouls', 'lost']))
+      expect(third.placements).toEqual([])
+      expect(third.state).toMatchObject({ phase: 'over', winner: 1, foulStreak: [3, 0], options: [] })
+    })
+  })
+
+  describe('Offener Tisch und Gruppenwahl', () => {
+    it('nur eine Gruppe gelocht: Gruppe wird vergeben, weiter am Tisch', () => {
+      const v = judge(openCn(), facts({ firstHit: 1, potted: [{ id: 3, pocket: 0 }] }))
+      expect(v.foul).toBeNull()
+      expect(v.continues).toBe(true)
+      expect(v.notes).toEqual(['groupAssigned'])
+      expect(v.state).toMatchObject({ phase: 'groups', groups: ['solids', 'stripes'], turn: 0, foulStreak: [0, 0] })
+    })
+    it('beide Gruppen in einem Stoß: Entscheidung chooseSolids / chooseStripes für den Schützen', () => {
+      const v = judge(openCn(), facts({ firstHit: 1, potted: [{ id: 3, pocket: 0 }, { id: 11, pocket: 1 }] }))
+      expect(v.foul).toBeNull()
+      expect(v.continues).toBe(false)
+      expect(v.state).toMatchObject({ phase: 'decision', turn: 0, ballInHand: 'none', options: ['chooseSolids', 'chooseStripes'] })
+      expect(decideEight(v.state, 'chooseSolids')).toMatchObject({ phase: 'groups', groups: ['solids', 'stripes'], turn: 0, ballInHand: 'none', options: [], variant: 'chinese' })
+      expect(decideEight(v.state, 'chooseStripes')).toMatchObject({ phase: 'groups', groups: ['stripes', 'solids'], turn: 0, ballInHand: 'none', options: [], variant: 'chinese' })
+      expect(() => decideEight(v.state, 'acceptTable')).toThrow()
+    })
+    it('Spieler 1 wählt: Gruppen seitenrichtig, er bleibt dran', () => {
+      const v = judge(openCn({ turn: 1 }), facts({ firstHit: 1, potted: [{ id: 3, pocket: 0 }, { id: 11, pocket: 1 }] }))
+      expect(v.state).toMatchObject({ phase: 'decision', turn: 1, options: ['chooseSolids', 'chooseStripes'] })
+      expect(decideEight(v.state, 'chooseSolids')).toMatchObject({ phase: 'groups', groups: ['stripes', 'solids'], turn: 1 })
+    })
+    it('offener Tisch ohne Treffer: Wechsel, offen; Foul mit Treffern: keine Gruppenwahl', () => {
+      const none = judge(openCn(), facts({ firstHit: 1 }))
+      expect(none.state).toMatchObject({ phase: 'open', turn: 1, groups: [null, null] })
+      const foul = judge(openCn(), facts({ firstHit: 1, potted: [{ id: 3, pocket: 0 }, { id: 11, pocket: 1 }], cueGone: true }))
+      expect(foul.foul).toBe('cueBallPotted')
+      expect(foul.state).toMatchObject({ phase: 'open', turn: 1, ballInHand: 'anywhere', groups: [null, null], options: [] })
+    })
+    it('WPA bleibt bei „erste gelochte Gruppe bestimmt“ (Regression)', () => {
+      const v = judge(open(), facts({ firstHit: 1, potted: [{ id: 11, pocket: 0 }, { id: 3, pocket: 1 }] }))
+      expect(v.state).toMatchObject({ phase: 'groups', groups: ['stripes', 'solids'], turn: 0 })
+      expect('foulStreak' in v.state).toBe(false)
+    })
+  })
+
+  describe('Fouls und drei Fouls in Folge', () => {
+    it('Standardfouls wie WPA: frei auf dem ganzen Tisch, Zähler +1', () => {
+      for (const [f, code] of [
+        [facts({ firstHit: 1, cueGone: true }), 'cueBallPotted'],
+        [facts({ firstHit: 1, cueGone: true, cueOffTable: true }), 'cueBallOffTable'],
+        [facts({}), 'noBallHit'],
+        [facts({ firstHit: 12 }), 'wrongBallFirst'],
+        [facts({ firstHit: 8 }), 'wrongBallFirst'],
+        [facts({ firstHit: 1, railAfterContact: false }), 'noRailAfterContact'],
+        [facts({ firstHit: 1, offTable: [5] }), 'objectBallOffTable'],
+      ] as const) {
+        const v = judge(groupsCn(), f)
+        expect(v.foul, code).toBe(code)
+        expect(v.state).toMatchObject({ turn: 1, ballInHand: 'anywhere', options: [], foulStreak: [1, 0] })
+      }
+    })
+    it('Zielkugel vom Tisch bleibt draußen und wird nicht zurückgesetzt', () => {
+      const v = judge(groupsCn(), facts({ firstHit: 1, offTable: [1] }))
+      expect(v.foul).toBe('objectBallOffTable')
+      expect(v.placements).toEqual([])
+    })
+    it('zweites Foul: Warnung; drittes Foul: Frame verloren', () => {
+      const second = judge(groupsCn({ foulStreak: [1, 0] }), facts({}))
+      expect(second.foul).toBe('noBallHit')
+      expect(second.notes).toEqual(['foulWarning'])
+      expect(second.state).toMatchObject({ phase: 'groups', turn: 1, ballInHand: 'anywhere', winner: null, foulStreak: [2, 0] })
+      const third = judge(groupsCn({ foulStreak: [2, 0] }), facts({}))
+      expect(third.foul).toBe('noBallHit')
+      expect(third.notes).toEqual(['threeFouls', 'lost'])
+      expect(third.state).toMatchObject({ phase: 'over', winner: 1, ballInHand: 'none', options: [], foulStreak: [3, 0] })
+    })
+    it('legales Spiel ohne Foul setzt nur den eigenen Zähler zurück', () => {
+      const a = judge(groupsCn({ foulStreak: [1, 1] }), facts({ firstHit: 1, potted: [{ id: 1, pocket: 0 }] }))
+      expect(a.foul).toBeNull()
+      expect(a.state).toMatchObject({ turn: 0, foulStreak: [0, 1] })
+      const b = judge(groupsCn({ turn: 1, foulStreak: [1, 1] }), facts({ firstHit: 12, potted: [{ id: 12, pocket: 0 }] }))
+      expect(b.state).toMatchObject({ turn: 1, foulStreak: [1, 0] })
+      const c = judge(groupsCn({ foulStreak: [1, 1] }), facts({ firstHit: 1 }))
+      expect(c.state).toMatchObject({ turn: 1, foulStreak: [0, 1] })
+    })
+    it('Foul von Spieler 1 erhöht nur dessen Zähler', () => {
+      const v = judge(groupsCn({ turn: 1, foulStreak: [1, 0] }), facts({}))
+      expect(v.state).toMatchObject({ turn: 0, ballInHand: 'anywhere', foulStreak: [1, 1] })
+    })
+    it('WPA und Kneipe führen keinen Foul-Zähler', () => {
+      for (const s of [groups(), { ...groups(), variant: 'pub' as const }]) {
+        const v = judge(s, facts({}))
+        expect('foulStreak' in v.state).toBe(false)
+        expect(v.notes).toEqual([])
+      }
+    })
+  })
+
+  describe('8-Ball-Sieg und -Niederlage', () => {
+    const cleared = [8, 9, 10]
+    it('angesagte 8 im richtigen Fach: Sieg', () => {
+      const v = judge(groupsCn(), facts({ firstHit: 8, potted: [{ id: 8, pocket: 2 }] }), cleared, 2)
+      expect(v.foul).toBeNull()
+      expect(v.notes).toEqual(['won'])
+      expect(v.state).toMatchObject({ phase: 'over', winner: 0, ballInHand: 'none', options: [] })
+    })
+    it('falsches Fach oder keine Ansage: Niederlage', () => {
+      for (const call of [1, undefined]) {
+        const v = judge(groupsCn(), facts({ firstHit: 8, potted: [{ id: 8, pocket: 2 }] }), cleared, call)
+        expect(v.foul).toBe('eightWrongPocket')
+        expect(v.state).toMatchObject({ phase: 'over', winner: 1 })
+      }
+    })
+    it('8 zu früh, 8 vom Tisch, 8 mit Foul: Niederlage', () => {
+      expect(judge(groupsCn(), facts({ firstHit: 1, potted: [{ id: 1, pocket: 0 }, { id: 8, pocket: 2 }] }), [1, 8, 9], 2)).toMatchObject({ foul: 'eightEarly', state: { phase: 'over', winner: 1 } })
+      expect(judge(groupsCn(), facts({ firstHit: 8, offTable: [8] }), cleared)).toMatchObject({ foul: 'objectBallOffTable', state: { phase: 'over', winner: 1 } })
+      expect(judge(groupsCn(), facts({ firstHit: 8, potted: [{ id: 8, pocket: 2 }], cueGone: true }), cleared, 2)).toMatchObject({ foul: 'eightOnFoul', state: { phase: 'over', winner: 1 } })
+    })
+    it('Foul auf die 8 ohne Loch/Tisch: nur Foul, Gegner frei, Frame läuft weiter', () => {
+      const v = judge(groupsCn(), facts({ firstHit: 8, railAfterContact: false }), cleared)
+      expect(v.foul).toBe('noRailAfterContact')
+      expect(v.state).toMatchObject({ phase: 'groups', turn: 1, ballInHand: 'anywhere', winner: null, foulStreak: [1, 0] })
+    })
   })
 })

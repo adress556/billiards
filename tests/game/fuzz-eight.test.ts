@@ -22,3 +22,14 @@ describe('Fuzz 8-Ball Kneipenregeln', () => {
     expect(runGame('8ball', seed, { eightRules: 'pub' })).toEqual(a)
   })
 })
+
+describe('Fuzz 8-Ball Chinesisch (CBSA)', () => {
+  it.each([1, 2])('seed %i: endet, deterministisch, die Variante bleibt bis zum Ende', (seed) => {
+    const a = runGame('8ball', seed, { eightRules: 'chinese' })
+    expect(a.over).toBe(true)
+    expect(a.winner === 0 || a.winner === 1).toBe(true)
+    expect(a.hash).toContain('"variant":"chinese"')
+    expect(a.hash).toContain('"foulStreak"')
+    expect(runGame('8ball', seed, { eightRules: 'chinese' })).toEqual(a)
+  })
+})

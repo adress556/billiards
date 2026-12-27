@@ -165,7 +165,8 @@ export function startMenu(o: {
     c.level = Number(l) as AiLevel
   })
   levels.classList.add('levels')
-  const rulesSeg = segment('menu.rules', 'menu-rules', EIGHT_RULES.map((r) => [r, r === 'pub' ? 'rules.pub' : 'rules.wpa'] as [EightRules, Key]), c.eightRules ?? 'wpa', (r) => {
+  const ruleKey: Record<EightRules, Key> = { chinese: 'rules.chinese', wpa: 'rules.wpa', pub: 'rules.pub' }
+  const rulesSeg = segment('menu.rules', 'menu-rules', EIGHT_RULES.map((r) => [r, ruleKey[r]] as [EightRules, Key]), c.eightRules ?? 'chinese', (r) => {
     c.eightRules = r
   })
   rulesSeg.classList.add('rules')

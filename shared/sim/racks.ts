@@ -18,11 +18,18 @@ const SQRT3 = Math.sqrt(3)
  * towards +x, the 8 in the middle of row 3. Neighbour distance d = 2R + jitter()*1e-5
  * (one draw per rack, so every neighbour pair is exactly d apart and never overlaps).
  * Cue ball (id 0) on the head spot (-L/4, 0). Returns ids 0..15 in order.
+ *
+ * `variant: 'chinese'` (Chinese eight-ball, CBSA rack): 1 on the foot spot, the 8 in the middle
+ * of row 3, and the two back corners one solid and one stripe (11 and 7); one draw of `jitter()`
+ * as before, so the rack stays deterministic. WPA/pub keep the original layout (hashes unchanged).
  */
-export function rackPool(t: Table, jitter: () => number): Ball[] {
+export function rackPool(t: Table, jitter: () => number, variant: 'wpa' | 'pub' | 'chinese' = 'wpa'): Ball[] {
   const d = 2 * t.R + jitter() * 1e-5
   const fx = t.length / 4
-  const ids = [1, 2, 3, 4, 8, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15] // row-major; index 4 = row 3 middle
+  const ids =
+    variant === 'chinese'
+      ? [1, 2, 3, 4, 8, 5, 6, 15, 9, 10, 11, 12, 13, 14, 7]
+      : [1, 2, 3, 4, 8, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15] // row-major; index 4 = row 3 middle
   const balls: Ball[] = [mk(0, poolSpots(t).head.x, 0)]
   let k = 0
   for (let row = 0; row < 5; row++)

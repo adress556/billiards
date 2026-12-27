@@ -22,7 +22,7 @@ export type MenuMode = (typeof MENU_MODES)[number]
 /** The computer's strengths: beginner, amateur, advanced, pro. */
 export const AI_LEVELS: readonly AiLevel[] = [0, 1, 2, 3]
 /** The 8-ball rules: the official WPA rules or the pub variant (only the break differs). */
-export const EIGHT_RULES: readonly EightRules[] = ['wpa', 'pub']
+export const EIGHT_RULES: readonly EightRules[] = ['chinese', 'wpa', 'pub']
 /**
  * `names`: the players' names as typed ("" = the default "Spieler n"), trimmed, at most NAME_MAX characters;
  * `mode`, `aiLevel` and `eightRules` (the 8-ball rules): the start menu's last choice (it opens with them again).
@@ -31,7 +31,7 @@ export type Settings = { quality: QualitySetting; guides: GuideLevel; location: 
 export const NAME_MAX = 16
 export const SETTINGS_KEY = 'billard-settings'
 export const QUALITY_SETTINGS: readonly QualitySetting[] = ['auto', ...LEVELS]
-export const DEFAULT_SETTINGS: Settings = { quality: 'auto', guides: 'ghost', location: 'club', volume: 0.7, sound: true, ambience: true, lang: 'zh', names: ['', ''], mode: 'match', aiLevel: 1, eightRules: 'wpa' }
+export const DEFAULT_SETTINGS: Settings = { quality: 'auto', guides: 'ghost', location: 'club', volume: 0.7, sound: true, ambience: true, lang: 'zh', names: ['', ''], mode: 'match', aiLevel: 1, eightRules: 'chinese' }
 
 /** A typed name, cleaned: whitespace collapsed, trimmed, at most NAME_MAX characters ("" stays ""). */
 export const cleanName = (raw: unknown): string => (typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '')

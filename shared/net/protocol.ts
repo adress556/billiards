@@ -94,7 +94,7 @@ export type ServerMsg =
   | { t: 'error'; reason: NetError }
 
 const OPTION_LIST = [
-  'acceptTable', 'reBreakSelf', 'reBreakOpponent', 'spotEightAndShoot', 'reRack', 'bihKitchen',
+  'acceptTable', 'reBreakSelf', 'reBreakOpponent', 'spotEightAndShoot', 'reRack', 'bihKitchen', 'chooseSolids', 'chooseStripes',
   'playOn', 'putBack', 'replace', 'freeBall',
 ] as const
 /** Compile-time check: the list is exactly `EightOption | SnookerOption` (a missing or extra option fails `tsc`). */
@@ -232,7 +232,7 @@ export function parseClient(raw: string): ClientMsg | null {
       if (!only(m, ['t', 'v', 'kind', 'name', 'eightRules', 'location']) || !validVersion(m.v) || (m.kind !== '8ball' && m.kind !== 'snooker') || typeof m.name !== 'string') return null
       const out: ClientMsg = { t: 'create', v: m.v, kind: m.kind, name: cleanName(m.name) }
       if (Object.hasOwn(m, 'eightRules')) {
-        if (m.eightRules !== 'wpa' && m.eightRules !== 'pub') return null
+        if (m.eightRules !== 'wpa' && m.eightRules !== 'pub' && m.eightRules !== 'chinese') return null
         out.eightRules = m.eightRules
       }
       if (Object.hasOwn(m, 'location')) {

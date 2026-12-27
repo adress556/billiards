@@ -43,6 +43,7 @@ export type FoulCode =
   | 'colourPotted'
   | 'wrongColour'
   | 'jumpShot'
+  | 'illegalBreak'
 
 /** Rule notes (codes, translated by the client). */
 export type NoteCode =
@@ -57,6 +58,8 @@ export type NoteCode =
   | 'freeBall'
   | 'miss'
   | 'threeMissWarning'
+  | 'foulWarning'
+  | 'threeFouls'
 
 /**
  * Result of judging one shot: the new rule state, the foul (if any), whether the shooter stays

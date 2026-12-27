@@ -1,7 +1,7 @@
 import { appendFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { decide, gameHash, newGame, play, type GameKind, type NewGameOptions } from '../../shared/game/index.ts'
-import { aiMove, type AiLevel } from '../../shared/ai/index.ts'
+import { decide, gameHash, newGame, play, type EightState, type GameKind, type NewGameOptions } from '../../shared/game/index.ts'
+import { aiMove, chooseDecision, type AiLevel } from '../../shared/ai/index.ts'
 import { CAP } from '../helpers/fuzz-bot.ts'
 
 /** AI vs AI whole games through the public game API; `budget` overrides are not available via aiMove, so levels are real. */
@@ -77,4 +77,41 @@ describe.skipIf(!process.env.AI_BALANCE)('AI vs AI, Kneipenregeln (gated: npm ru
       expect(a.rules).toMatchObject({ variant: 'pub' })
       expect(runAi('8ball', seed, [0, 0], { eightRules: 'pub' })).toEqual(a)
     }, 600_000)
+})
+
+describe('AI, Chinesisch (CBSA)', () => {
+  it('Anstoß-Foul-Entscheidung: treffer eine der angebotenen Optionen, decide akzeptiert', () => {
+    const g = newGame('8ball', 2, 0, { eightRules: 'chinese' })
+    g.rules = {
+      ...(g.rules as EightState), phase: 'decision', turn: 1, ballInHand: 'kitchen', foulStreak: [1, 0],
+      options: ['reBreakSelf', 'reBreakOpponent', 'bihKitchen'],
+    }
+    const o = chooseDecision(g, 0, 7)
+    expect(['reBreakSelf', 'reBreakOpponent', 'bihKitchen']).toContain(o)
+    expect(decide(g, o)).toEqual({ ok: true })
+  }, 120_000)
+  it('Gruppenwahl nach beiden Gruppen: wählt chooseSolids oder chooseStripes', () => {
+    const g = newGame('8ball', 3, 0, { eightRules: 'chinese' })
+    g.rules = {
+      ...(g.rules as EightState), phase: 'decision', turn: 0, ballInHand: 'none', groups: [null, null],
+      options: ['chooseSolids', 'chooseStripes'],
+    }
+    const o = chooseDecision(g, 0, 11)
+    expect(['chooseSolids', 'chooseStripes']).toContain(o)
+    expect(decide(g, o)).toEqual({ ok: true })
+    expect((g.rules as EightState).phase).toBe('groups')
+    expect((g.rules as EightState).groups[0]).toBe(o === 'chooseSolids' ? 'solids' : 'stripes')
+  }, 120_000)
+  it('aiMove level 0: chinesischer Anstoß und Folgestöße werden akzeptiert', () => {
+    const g = newGame('8ball', 4, 0, { eightRules: 'chinese' })
+    let moves = 0
+    while (g.rules.phase !== 'over' && moves < 5) {
+      const m = aiMove(g, 0, 200 + moves)
+      const res = m.kind === 'decide' ? decide(g, m.option) : play(g, m.input)
+      expect(res.ok).toBe(true)
+      moves++
+    }
+    expect(moves).toBeGreaterThan(0)
+    expect((g.rules as EightState).variant).toBe('chinese')
+  }, 240_000)
 })

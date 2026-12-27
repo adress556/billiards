@@ -580,3 +580,65 @@ describe('Regelvariante 8-Ball (Kneipe)', () => {
     expect(hashWorld(p.world)).toBe(hashWorld(w.world))
   })
 })
+
+describe('Regelvariante 8-Ball (Chinesisch, CBSA)', () => {
+  it('newGame: variant chinese mit Foul-Zähler, chinesisches Dreieck, Hash trägt die Variante', () => {
+    const g = newGame('8ball', 5, 0, { eightRules: 'chinese' })
+    expect(g.rules).toMatchObject({ kind: '8ball', variant: 'chinese', phase: 'break', ballInHand: 'kitchen', groups: [null, null], foulStreak: [0, 0] })
+    expect(gameHash(g)).toContain('"variant":"chinese"')
+    expect(gameHash(g)).not.toBe(gameHash(newGame('8ball', 5, 0)))
+    const foot = poolSpots(g.world.table).foot
+    expect(ballOf(g.world, 1).p).toEqual(foot)
+    const fx = g.world.table.length / 4
+    const d = 2 * g.world.table.R
+    const row4 = g.world.balls.filter((b) => b.id !== 0 && Math.abs(b.p.x - (fx + (4 * d * Math.sqrt(3)) / 2)) < 1e-4)
+    expect(row4.map((b) => b.id).sort((a, b) => a - b)).toEqual([7, 11, 12, 13, 14])
+    const low = row4.reduce((a, b) => (a.p.y < b.p.y ? a : b)).id
+    const high = row4.reduce((a, b) => (a.p.y > b.p.y ? a : b)).id
+    expect([groupOf(low), groupOf(high)].sort()).toEqual(['solids', 'stripes'])
+  })
+  it('neu aufbauen nach Entscheidung: chinesisches Dreieck bleibt, Variante und Foul-Zähler bleiben', () => {
+    const g = newGame('8ball', 5, 0, { eightRules: 'chinese' })
+    const before = hashWorld(g.world)
+    g.shotNo = 1
+    g.rules = { ...(g.rules as EightState), phase: 'decision', options: ['reBreakSelf'], turn: 1, ballInHand: 'kitchen', foulStreak: [1, 0] }
+    expect(decide(g, 'reBreakSelf')).toEqual({ ok: true })
+    expect(hashWorld(g.world)).not.toBe(before)
+    expect(g.rules).toMatchObject({ phase: 'break', turn: 1, ballInHand: 'kitchen', variant: 'chinese', foulStreak: [1, 0], groups: [null, null], options: [] })
+    const foot = poolSpots(g.world.table).foot
+    expect(ballOf(g.world, 1).p).toEqual(foot)
+    const fx = g.world.table.length / 4
+    const d = 2 * g.world.table.R
+    const row4 = g.world.balls.filter((b) => b.id !== 0 && Math.abs(b.p.x - (fx + (4 * d * Math.sqrt(3)) / 2)) < 1e-4)
+    expect(row4).toHaveLength(5)
+    const low = row4.reduce((a, b) => (a.p.y < b.p.y ? a : b)).id
+    const high = row4.reduce((a, b) => (a.p.y > b.p.y ? a : b)).id
+    expect([groupOf(low), groupOf(high)].sort()).toEqual(['solids', 'stripes'])
+  })
+  it('reBreakOpponent / bihKitchen / chooseSolids auf Spielebene', () => {
+    const g = newGame('8ball', 5, 0, { eightRules: 'chinese' })
+    g.rules = { ...(g.rules as EightState), phase: 'decision', options: ['reBreakOpponent'], turn: 1, foulStreak: [0, 1] }
+    expect(decide(g, 'reBreakOpponent')).toEqual({ ok: true })
+    expect(g.rules).toMatchObject({ phase: 'break', turn: 0, variant: 'chinese', foulStreak: [0, 1] })
+
+    const h = newGame('8ball', 5, 0, { eightRules: 'chinese' })
+    h.rules = { ...(h.rules as EightState), phase: 'decision', options: ['bihKitchen', 'acceptTable'], turn: 1, ballInHand: 'none' }
+    expect(decide(h, 'bihKitchen')).toEqual({ ok: true })
+    expect(ballOf(h.world, 0).potted).toBe(true)
+    expect(h.rules).toMatchObject({ phase: 'open', turn: 1, ballInHand: 'kitchen', groups: [null, null], options: [] })
+
+    const k = newGame('8ball', 5, 0, { eightRules: 'chinese' })
+    const w = hashWorld(k.world)
+    k.rules = { ...(k.rules as EightState), phase: 'decision', options: ['chooseSolids', 'chooseStripes'], turn: 0, ballInHand: 'none' }
+    expect(decide(k, 'chooseSolids')).toEqual({ ok: true })
+    expect(hashWorld(k.world)).toBe(w)
+    expect(k.rules).toMatchObject({ phase: 'groups', groups: ['solids', 'stripes'], turn: 0, ballInHand: 'none', options: [], variant: 'chinese' })
+    expect(decide(k, 'chooseStripes')).toEqual({ ok: false, reason: 'noDecision' })
+  })
+  it('needsCall nach abgeräumter Gruppe (chinesisch)', () => {
+    const g = newGame('8ball', 5, 0, { eightRules: 'chinese' })
+    g.rules = { ...(g.rules as EightState), phase: 'groups', groups: ['solids', 'stripes'], turn: 0, ballInHand: 'none' }
+    for (const b of g.world.balls) if (b.id !== 0 && b.id !== 8) b.potted = true
+    expect(needsCall(g)).toBe(true)
+  })
+})

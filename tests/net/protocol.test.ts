@@ -10,6 +10,7 @@ describe('parseClient: round trips', () => {
     roundTrip({ t: 'create', v: 'dev', kind: 'snooker', name: '' })
     roundTrip({ t: 'create', v: 'dev', kind: '8ball', name: 'Anna', eightRules: 'pub' })
     roundTrip({ t: 'create', v: 'dev', kind: '8ball', name: 'Anna', eightRules: 'wpa' })
+    roundTrip({ t: 'create', v: 'dev', kind: '8ball', name: 'Anna', eightRules: 'chinese' })
     roundTrip({ t: 'join', v: 'dev', code: 'ABC234', name: 'Bo' })
     roundTrip({ t: 'resume', v: 'dev', code: 'ABC234', token: 'abcDEF123_-xyz' })
     roundTrip({ t: 'shot', shotNo: 0, input: { shot } })

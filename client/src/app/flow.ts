@@ -134,8 +134,9 @@ export function createFlow(d: FlowDeps) {
     tableUi.refresh()
   })
 
-  /** „Regeln: Kneipe“ / "Rules: Pub". */
-  const rulesLine = (r: EightRules): string => tf('online.lobbyRules', { rules: t(r === 'pub' ? 'rules.pub' : 'rules.wpa') })
+  /** „Regeln: chinesisch (CBSA)“ / "Rules: Chinese (CBSA)". */
+  const rulesLine = (r: EightRules): string =>
+    tf('online.lobbyRules', { rules: t(r === 'pub' ? 'rules.pub' : r === 'chinese' ? 'rules.chinese' : 'rules.wpa') })
 
   /** The start menu. */
   function openStart(kind: GameKind): void {

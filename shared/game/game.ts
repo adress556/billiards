@@ -72,7 +72,9 @@ export type DecideReason = 'noDecision' | 'decisionInvalid'
 export type DecideResult = { ok: true } | { ok: false; reason: DecideReason }
 
 const CUE_ID = 0
-const POOL_OPTIONS: readonly string[] = ['acceptTable', 'reBreakSelf', 'reBreakOpponent', 'spotEightAndShoot', 'reRack', 'bihKitchen']
+const POOL_OPTIONS: readonly string[] = [
+  'acceptTable', 'reBreakSelf', 'reBreakOpponent', 'spotEightAndShoot', 'reRack', 'bihKitchen', 'chooseSolids', 'chooseStripes',
+]
 const SNOOKER_OPTIONS: readonly string[] = ['playOn', 'putBack', 'replace', 'freeBall']
 
 /** Deep copy of a world (the table is shared: it is never mutated). */
@@ -112,8 +114,9 @@ export type NewGameOptions = { eightRules?: EightRules; worn?: boolean }
 export function newGame(kind: GameKind, seed: number, first: Player, opts: NewGameOptions = {}): Game {
   const s = seed >>> 0
   const table = makeTable(kind === '8ball' ? 'pool' : 'snooker', opts.worn === true)
-  const balls = kind === '8ball' ? rackPool(table, rng(s)) : rackSnooker(table)
-  const rules = kind === '8ball' ? newEight(first, opts.eightRules === 'pub' ? 'pub' : 'wpa') : newSnooker(first, s)
+  const rules8: EightRules = opts.eightRules === 'pub' ? 'pub' : opts.eightRules === 'chinese' ? 'chinese' : 'wpa'
+  const balls = kind === '8ball' ? rackPool(table, rng(s), rules8) : rackSnooker(table)
+  const rules = kind === '8ball' ? newEight(first, rules8) : newSnooker(first, s)
   return { kind, world: { table, balls }, rules, seed: s, shotNo: 0, before: null }
 }
 
@@ -222,7 +225,7 @@ export function decide(g: Game, o: EightOption | SnookerOption): DecideResult {
     if (!POOL_OPTIONS.includes(o)) return { ok: false, reason: 'decisionInvalid' }
     rules = decideEight(r, o as EightOption)
     if (o === 'reRack' || o === 'reBreakSelf' || o === 'reBreakOpponent')
-      world = { table: world.table, balls: rackPool(world.table, rng(rackSeed(g))) }
+      world = { table: world.table, balls: rackPool(world.table, rng(rackSeed(g)), r.variant === 'chinese' ? 'chinese' : 'wpa') }
     else if (o === 'spotEightAndShoot') {
       const eight = world.balls.find((b) => b.id === 8)
       if (eight?.potted) {

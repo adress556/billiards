@@ -173,8 +173,10 @@ const de = {
   'menu.rules': 'Regeln',
   'rules.wpa': 'Offiziell (WPA)',
   'rules.pub': 'Kneipe',
+  'rules.chinese': 'Chinesisch (CBSA)',
   'rules.short.wpa': 'WPA-Regeln',
   'rules.short.pub': 'Kneipenregeln',
+  'rules.short.chinese': 'Chinesisch',
   'online.lobbyRules': 'Regeln: {rules}',
   'menu.online': 'Online',
   'menu.onlineOffline': 'Online braucht eine Verbindung',
@@ -341,6 +343,8 @@ const de = {
   'option.spotEightAndShoot': '8 aufsetzen und spielen',
   'option.reRack': 'Neu aufbauen',
   'option.bihKitchen': 'Ball in Hand hinter der Kopflinie',
+  'option.chooseSolids': 'Volle wählen',
+  'option.chooseStripes': 'Halbe wählen',
   'option.playOn': 'Selbst weiterspielen',
   'option.putBack': 'Gegner muss weiterspielen',
   'option.replace': 'Zurücklegen, Gegner wiederholt',
@@ -351,6 +355,8 @@ const de = {
   'optionHelp.spotEightAndShoot': 'Die 8 kommt auf den Fußpunkt, du spielst weiter.',
   'optionHelp.reRack': 'Die Kugeln werden neu aufgebaut und neu angestoßen.',
   'optionHelp.bihKitchen': 'Du setzt den Spielball hinter die Kopflinie.',
+  'optionHelp.chooseSolids': 'Du hast beide Gruppen versenkt und nimmst die Vollen (1–7).',
+  'optionHelp.chooseStripes': 'Du hast beide Gruppen versenkt und nimmst die Halben (9–15).',
   'optionHelp.playOn': 'Du spielst von der Lage, wie sie ist.',
   'optionHelp.putBack': 'Der Gegner muss von dieser Lage weiterspielen.',
   'optionHelp.replace': 'Die Kugeln kommen zurück, der Gegner spielt den Stoß noch einmal.',
@@ -372,6 +378,7 @@ const de = {
   'foul.colourPotted': 'Foul: falsche Farbe versenkt',
   'foul.wrongColour': 'Foul: falsche Farbe getroffen',
   'foul.jumpShot': 'Foul: Sprungball',
+  'foul.illegalBreak': 'Foul: Anstoß nicht regelgerecht',
   'notecode.groupAssigned': 'Die Gruppen sind verteilt',
   'notecode.legalBreak': 'Gültiger Anstoß',
   'notecode.illegalBreak': 'Ungültiger Anstoß',
@@ -383,6 +390,8 @@ const de = {
   'notecode.freeBall': 'Free Ball',
   'notecode.miss': 'Miss',
   'notecode.threeMissWarning': 'Achtung: der nächste Miss verliert den Frame',
+  'notecode.foulWarning': 'Achtung: zwei Fouls in Folge – das nächste Foul verliert das Spiel',
+  'notecode.threeFouls': 'Drei Fouls in Folge – Spiel verloren',
   'reject.gameOver': 'Das Spiel ist vorbei.',
   'reject.decisionPending': 'Erst muss entschieden werden.',
   'reject.shotInvalid': 'Dieser Stoß ist nicht möglich.',
@@ -623,8 +632,10 @@ const en: Record<keyof typeof de, string> = {
   'menu.rules': 'Rules',
   'rules.wpa': 'Official (WPA)',
   'rules.pub': 'Pub',
+  'rules.chinese': 'Chinese (CBSA)',
   'rules.short.wpa': 'WPA rules',
   'rules.short.pub': 'Pub rules',
+  'rules.short.chinese': 'Chinese',
   'online.lobbyRules': 'Rules: {rules}',
   'menu.online': 'Online',
   'menu.onlineOffline': 'Online needs a connection',
@@ -791,6 +802,8 @@ const en: Record<keyof typeof de, string> = {
   'option.spotEightAndShoot': 'Spot the 8 and shoot',
   'option.reRack': 'Re-rack',
   'option.bihKitchen': 'Ball in hand behind the head string',
+  'option.chooseSolids': 'Choose solids',
+  'option.chooseStripes': 'Choose stripes',
   'option.playOn': 'Play on yourself',
   'option.putBack': 'Opponent plays again',
   'option.replace': 'Replace, opponent replays',
@@ -801,6 +814,8 @@ const en: Record<keyof typeof de, string> = {
   'optionHelp.spotEightAndShoot': 'The 8 goes on the foot spot and you shoot.',
   'optionHelp.reRack': 'The balls are racked again and broken again.',
   'optionHelp.bihKitchen': 'You place the cue ball behind the head string.',
+  'optionHelp.chooseSolids': 'You potted balls of both groups and take solids (1–7).',
+  'optionHelp.chooseStripes': 'You potted balls of both groups and take stripes (9–15).',
   'optionHelp.playOn': 'You play from the position as it is.',
   'optionHelp.putBack': 'Your opponent has to play from this position.',
   'optionHelp.replace': 'The balls go back and your opponent plays the stroke again.',
@@ -822,6 +837,7 @@ const en: Record<keyof typeof de, string> = {
   'foul.colourPotted': 'Foul: wrong colour potted',
   'foul.wrongColour': 'Foul: wrong colour hit',
   'foul.jumpShot': 'Foul: jump shot',
+  'foul.illegalBreak': 'Foul: illegal break',
   'notecode.groupAssigned': 'Groups assigned',
   'notecode.legalBreak': 'Legal break',
   'notecode.illegalBreak': 'Illegal break',
@@ -833,6 +849,8 @@ const en: Record<keyof typeof de, string> = {
   'notecode.freeBall': 'Free ball',
   'notecode.miss': 'Miss',
   'notecode.threeMissWarning': 'Warning: the next miss loses the frame',
+  'notecode.foulWarning': 'Warning: two fouls in a row – the next foul loses the frame',
+  'notecode.threeFouls': 'Three fouls in a row – frame lost',
   'reject.gameOver': 'The game is over.',
   'reject.decisionPending': 'A decision comes first.',
   'reject.shotInvalid': 'This stroke is not possible.',
@@ -935,9 +953,9 @@ export const num = (x: number, digits: number): string => (lang === 'de' ? x.toF
 
 // Every code the rules and the game layer can report has a text (tests/client/i18n.test.ts checks both languages;
 // the `never` checks below make a new code a type error until it is listed here).
-export const FOUL_CODES = ['cueBallPotted', 'cueBallOffTable', 'noBallHit', 'wrongBallFirst', 'noRailAfterContact', 'objectBallOffTable', 'eightOnFoul', 'eightWrongPocket', 'eightEarly', 'kitchenViolation', 'colourPotted', 'wrongColour', 'jumpShot'] as const satisfies readonly FoulCode[]
-export const NOTE_CODES = ['groupAssigned', 'legalBreak', 'illegalBreak', 'eightOnBreak', 'won', 'lost', 'frameOver', 'respottedBlack', 'freeBall', 'miss', 'threeMissWarning'] as const satisfies readonly NoteCode[]
-export const OPTIONS = ['acceptTable', 'reBreakSelf', 'reBreakOpponent', 'spotEightAndShoot', 'reRack', 'bihKitchen', 'playOn', 'putBack', 'replace', 'freeBall'] as const satisfies readonly (EightOption | SnookerOption)[]
+export const FOUL_CODES = ['cueBallPotted', 'cueBallOffTable', 'noBallHit', 'wrongBallFirst', 'noRailAfterContact', 'objectBallOffTable', 'eightOnFoul', 'eightWrongPocket', 'eightEarly', 'kitchenViolation', 'colourPotted', 'wrongColour', 'jumpShot', 'illegalBreak'] as const satisfies readonly FoulCode[]
+export const NOTE_CODES = ['groupAssigned', 'legalBreak', 'illegalBreak', 'eightOnBreak', 'won', 'lost', 'frameOver', 'respottedBlack', 'freeBall', 'miss', 'threeMissWarning', 'foulWarning', 'threeFouls'] as const satisfies readonly NoteCode[]
+export const OPTIONS = ['acceptTable', 'reBreakSelf', 'reBreakOpponent', 'spotEightAndShoot', 'reRack', 'bihKitchen', 'chooseSolids', 'chooseStripes', 'playOn', 'putBack', 'replace', 'freeBall'] as const satisfies readonly (EightOption | SnookerOption)[]
 export const REASONS = ['gameOver', 'decisionPending', 'shotInvalid', 'placementRequired', 'placementInvalid', 'callRequired', 'callInvalid', 'noDecision', 'decisionInvalid', 'busy', 'failed', 'lost'] as const satisfies readonly (PlayReason | DecideReason | ClientReason)[]
 type Exhaustive<All, Listed> = [Exclude<All, Listed>] extends [never] ? true : never
 export const EXHAUSTIVE: [Exhaustive<FoulCode, (typeof FOUL_CODES)[number]>, Exhaustive<NoteCode, (typeof NOTE_CODES)[number]>, Exhaustive<EightOption | SnookerOption, (typeof OPTIONS)[number]>, Exhaustive<PlayReason | DecideReason | ClientReason, (typeof REASONS)[number]>] = [true, true, true, true]

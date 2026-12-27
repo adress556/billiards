@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, SETTINGS_KEY, defaults, loadSettings, saveSettings, validSettings, type Settings } from '../../client/src/ui/settings.ts'
+import { DEFAULT_SETTINGS, EIGHT_RULES, SETTINGS_KEY, defaults, loadSettings, saveSettings, validSettings, type Settings } from '../../client/src/ui/settings.ts'
 
 /** A Storage stand-in. */
 function store(init: Record<string, string> = {}) {
@@ -18,7 +18,7 @@ describe('settings', () => {
     expect(loadSettings(store(), '').lang).toBe('en')
     expect(DEFAULT_SETTINGS.guides).toBe('ghost')
     expect(DEFAULT_SETTINGS.quality).toBe('auto')
-    expect(DEFAULT_SETTINGS.eightRules).toBe('wpa')
+    expect(DEFAULT_SETTINGS.eightRules).toBe('chinese')
     expect(DEFAULT_SETTINGS.ambience).toBe(true)
   })
   it('round-trips what was saved', () => {
@@ -65,6 +65,11 @@ describe('settings', () => {
     expect(DEFAULT_SETTINGS.mode).toBe('match')
     for (const aiLevel of [0, 1, 2, 3] as const) expect(validSettings({ aiLevel, mode: 'ai' }, 'de')).toMatchObject({ aiLevel, mode: 'ai' })
     expect(validSettings({ aiLevel: 7, mode: 'training' }, 'de')).toMatchObject({ aiLevel: 1, mode: 'training' })
+  })
+  it('8-ball rules: Chinese (CBSA) is the default and the first choice; saved wpa/pub stay valid', () => {
+    expect(DEFAULT_SETTINGS.eightRules).toBe('chinese')
+    expect(EIGHT_RULES).toEqual(['chinese', 'wpa', 'pub'])
+    for (const r of ['chinese', 'wpa', 'pub'] as const) expect(validSettings({ eightRules: r }, 'de').eightRules).toBe(r)
   })
   it('validSettings repairs an object (unknown keys dropped)', () => {
     expect(validSettings({ quality: 'low', extra: 1 }, 'de')).toEqual({ ...defaults('de'), quality: 'low' })
