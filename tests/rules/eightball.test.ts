@@ -656,11 +656,12 @@ describe('Chinesisch (chinese, CBSA)', () => {
       expect(v.notes).toEqual(['won'])
       expect(v.state).toMatchObject({ phase: 'over', winner: 0, ballInHand: 'none', options: [] })
     })
-    it('falsches Fach oder keine Ansage: Niederlage', () => {
-      for (const call of [1, undefined]) {
-        const v = judge(groupsCn(), facts({ firstHit: 8, potted: [{ id: 8, pocket: 2 }] }), cleared, call)
-        expect(v.foul).toBe('eightWrongPocket')
-        expect(v.state).toMatchObject({ phase: 'over', winner: 1 })
+    it('ohne Ansage oder Ansage auf ein anderes Fach: Sieg in jedes Fach (keine Ansage nötig)', () => {
+      for (const [pocket, call] of [[2, undefined], [2, 1], [4, 0], [0, 5]] as const) {
+        const v = judge(groupsCn(), facts({ firstHit: 8, potted: [{ id: 8, pocket }] }), cleared, call)
+        expect(v.foul).toBeNull()
+        expect(v.notes).toEqual(['won'])
+        expect(v.state).toMatchObject({ phase: 'over', winner: 0, ballInHand: 'none', options: [] })
       }
     })
     it('8 zu früh, 8 vom Tisch, 8 mit Foul: Niederlage', () => {

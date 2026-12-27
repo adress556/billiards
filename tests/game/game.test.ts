@@ -635,10 +635,59 @@ describe('Regelvariante 8-Ball (Chinesisch, CBSA)', () => {
     expect(k.rules).toMatchObject({ phase: 'groups', groups: ['solids', 'stripes'], turn: 0, ballInHand: 'none', options: [], variant: 'chinese' })
     expect(decide(k, 'chooseStripes')).toEqual({ ok: false, reason: 'noDecision' })
   })
-  it('needsCall nach abgeräumter Gruppe (chinesisch)', () => {
+  it('needsCall nach abgeräumter Gruppe (chinesisch): keine Ansage; WPA weiter ja', () => {
     const g = newGame('8ball', 5, 0, { eightRules: 'chinese' })
     g.rules = { ...(g.rules as EightState), phase: 'groups', groups: ['solids', 'stripes'], turn: 0, ballInHand: 'none' }
     for (const b of g.world.balls) if (b.id !== 0 && b.id !== 8) b.potted = true
-    expect(needsCall(g)).toBe(true)
+    expect(needsCall(g)).toBe(false)
+    const w = newGame('8ball', 5, 0)
+    w.rules = { ...(w.rules as EightState), phase: 'groups', groups: ['solids', 'stripes'], turn: 0, ballInHand: 'none' }
+    for (const b of w.world.balls) if (b.id !== 0 && b.id !== 8) b.potted = true
+    expect(needsCall(w)).toBe(true)
+  })
+  it('chinesisch: 8 nach abgeräumter Gruppe ohne Ansage → play ok und Sieg', () => {
+    const g = newGame('8ball', 5, 0, { eightRules: 'chinese' })
+    for (const b of g.world.balls) if (b.id !== 0 && b.id !== 8) b.potted = true
+    g.rules = { ...(g.rules as EightState), phase: 'groups', groups: ['solids', 'stripes'], turn: 0, ballInHand: 'none' }
+    const before = gameHash(g)
+    const res = shootAt(g, 8, {})
+    expect(res.ok).toBe(true)
+    expect(res.verdict.foul).toBeNull()
+    expect(res.verdict.notes).toEqual(['won'])
+    expect(g.rules).toMatchObject({ phase: 'over', winner: 0, variant: 'chinese' })
+    expect(gameHash(g)).not.toBe(before)
+  })
+  it('chinesisch: Ansage auf ein anderes Fach stört nicht (Sieg)', () => {
+    const g = newGame('8ball', 5, 0, { eightRules: 'chinese' })
+    for (const b of g.world.balls) if (b.id !== 0 && b.id !== 8) b.potted = true
+    g.rules = { ...(g.rules as EightState), phase: 'groups', groups: ['solids', 'stripes'], turn: 0, ballInHand: 'none' }
+    const L = lane(g.world, 8)!
+    setBall(g.world, 8, L.obj)
+    setBall(g.world, 0, L.cue)
+    const res = play(g, { shot: shot(L.dir, 1.2, -0.4), call: (L.pocket + 1) % 6 })
+    expect(res.ok).toBe(true)
+    if (res.ok) {
+      expect(res.verdict.foul).toBeNull()
+      expect(res.verdict.notes).toEqual(['won'])
+    }
+    expect(g.rules).toMatchObject({ phase: 'over', winner: 0 })
+  })
+  it('WPA: ohne Ansage callRequired, falsche Ansage → eightWrongPocket (Regression)', () => {
+    const g = newGame('8ball', 5, 0)
+    for (const b of g.world.balls) if (b.id !== 0 && b.id !== 8) b.potted = true
+    g.rules = { ...(g.rules as EightState), phase: 'groups', groups: ['solids', 'stripes'], turn: 0, ballInHand: 'none' }
+    const L = lane(g.world, 8)!
+    setBall(g.world, 8, L.obj)
+    setBall(g.world, 0, L.cue)
+    const h0 = gameHash(g)
+    expect(play(g, { shot: shot(L.dir, 1.2, -0.4) })).toEqual({ ok: false, reason: 'callRequired' })
+    expect(gameHash(g)).toBe(h0)
+    const res = play(g, { shot: shot(L.dir, 1.2, -0.4), call: (L.pocket + 1) % 6 })
+    expect(res.ok).toBe(true)
+    if (res.ok) {
+      expect(res.verdict.foul).toBe('eightWrongPocket')
+      expect(res.verdict.notes).toEqual(['lost'])
+    }
+    expect(g.rules).toMatchObject({ phase: 'over', winner: 1 })
   })
 })

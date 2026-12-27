@@ -303,7 +303,7 @@ export function judgeEight(s: EightState, f: ShotFacts, shot: EightShot, ctx: { 
     if (eightOff) code = 'objectBallOffTable'
     else if (foul !== null) code = 'eightOnFoul'
     else if (!cleared) code = 'eightEarly'
-    else if (shot.call === undefined || shot.call !== eightPotted!.pocket) code = 'eightWrongPocket'
+    else if (s.variant !== 'chinese' && (shot.call === undefined || shot.call !== eightPotted!.pocket)) code = 'eightWrongPocket'
     else code = null
     const winner = code === null ? me : opp
     return {

@@ -281,6 +281,8 @@ export function gameHash(g: Game): string {
  */
 export function needsCall(g: Game): boolean {
   const r = g.rules
+  // Chinese eight-ball (CBSA): no ball needs a called pocket, not even the 8
+  if (r.kind === '8ball' && r.variant === 'chinese') return false
   return r.kind === '8ball' && (r.phase === 'open' || r.phase === 'groups') && eightIsOn(r, g.world)
 }
 
