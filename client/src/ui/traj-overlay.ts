@@ -1,6 +1,6 @@
 import type { GameKind } from '../../../shared/game/index.ts'
 import type { ShotVerdict, TrajectoryData } from '../aim/trajectory.ts'
-import { currentLang } from '../i18n.ts'
+import { currentLang, t, tf } from '../i18n.ts'
 import { ballIcon, ballName } from './hud.ts'
 
 export type TrajOverlay = {
@@ -27,7 +27,7 @@ export function createTrajOverlay(el: HTMLElement, verdictEl: HTMLElement | null
   let lastKey = ''
   let lastVerdict: ShotVerdict | '' = ''
 
-  function updateVerdict(v: ShotVerdict | null, lang: 'de' | 'en'): void {
+  function updateVerdict(v: ShotVerdict | null): void {
     if (!verdictEl) return
     const next: ShotVerdict | '' = v && v !== 'neutral' ? v : ''
     if (next === lastVerdict) return
@@ -44,15 +44,7 @@ export function createTrajOverlay(el: HTMLElement, verdictEl: HTMLElement | null
     const lbl = document.createElement('span')
     lbl.className = 'tv-label'
     lbl.textContent =
-      next === 'good'
-        ? lang === 'de'
-          ? 'Treffer'
-          : 'On target'
-        : next === 'skull'
-          ? lang === 'de'
-            ? '8 versenkt!'
-            : '8-ball lost!'
-          : 'Foul'
+      next === 'good' ? t('traj.good') : next === 'skull' ? t('traj.skull') : t('traj.foul')
     verdictEl.append(ico, lbl)
     // restart entrance/state animation cleanly on verdict transitions
     void verdictEl.offsetWidth
@@ -67,10 +59,10 @@ export function createTrajOverlay(el: HTMLElement, verdictEl: HTMLElement | null
           lastKey = ''
           el.classList.remove('show', 'has-pots', 'has-scratch', 'snapped')
         }
-        updateVerdict(null, lang)
+        updateVerdict(null)
         return
       }
-      updateVerdict(trajectory.verdict, lang)
+      updateVerdict(trajectory.verdict)
 
       const potted = trajectory.tracks.filter((tr) => tr.potted)
       const objects = potted.filter((tr) => !tr.cue)
@@ -91,11 +83,11 @@ export function createTrajOverlay(el: HTMLElement, verdictEl: HTMLElement | null
       const title = document.createElement('span')
       title.className = 'traj-title'
       if (objects.length > 0) {
-        title.textContent = lang === 'de' ? (objects.length === 1 ? 'Wird eingelocht' : `${objects.length} Kugeln eingelocht`) : objects.length === 1 ? 'Potted' : `${objects.length} balls potted`
+        title.textContent = objects.length === 1 ? t('traj.pot.one') : tf('traj.pot.many', { n: String(objects.length) })
       } else if (scratch) {
-        title.textContent = lang === 'de' ? 'Foul · Weiß fällt' : 'Scratch · Cue ball'
+        title.textContent = t('traj.scratch')
       } else {
-        title.textContent = lang === 'de' ? 'Keine Kugel' : 'No pot'
+        title.textContent = t('traj.noPot')
       }
       const pwr = document.createElement('span')
       pwr.className = 'traj-power'
@@ -103,7 +95,7 @@ export function createTrajOverlay(el: HTMLElement, verdictEl: HTMLElement | null
       if (trajectory.snapped) {
         const mag = document.createElement('span')
         mag.className = 'traj-snap'
-        mag.textContent = lang === 'de' ? 'Magnet' : 'Snap'
+        mag.textContent = t('traj.magnet')
         head.append(dot, title, mag, pwr)
       } else {
         head.append(dot, title, pwr)
@@ -121,7 +113,7 @@ export function createTrajOverlay(el: HTMLElement, verdictEl: HTMLElement | null
           const ico = ballIcon(kind, o.id)
           const label = document.createElement('span')
           label.className = 'traj-ball-name'
-          label.textContent = kind === 'snooker' ? (o.id <= 15 ? (lang === 'de' ? 'Rot' : 'Red') : ballName(o.id)) : `#${o.id}`
+          label.textContent = kind === 'snooker' ? (o.id <= 15 ? t('traj.red') : ballName(o.id)) : `#${o.id}`
           const safe = document.createElement('span')
           safe.className = 'traj-ball-safe'
           safe.textContent = `${s}%`
@@ -134,7 +126,7 @@ export function createTrajOverlay(el: HTMLElement, verdictEl: HTMLElement | null
           const ico = ballIcon(kind, 0)
           const label = document.createElement('span')
           label.className = 'traj-ball-name'
-          label.textContent = lang === 'de' ? 'Weiß' : 'Cue'
+          label.textContent = t('traj.cue')
           item.append(ico, label)
           list.append(item)
         }

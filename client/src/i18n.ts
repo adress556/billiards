@@ -1,5 +1,6 @@
 import type { DecideReason, EightOption, FoulCode, NoteCode, PlayReason, SnookerOption } from '../../shared/game/index.ts'
 import type { ClientReason } from './game/controller.ts'
+import { zh } from './i18n.zh.ts'
 const de = {
   'page.table': 'Billardtisch',
   'loading': 'Tisch wird aufgebaut …',
@@ -438,8 +439,19 @@ const de = {
   'stealth.clip.traj': 'Flugbahn & Magnet-Zielen: Tastatur X halten + C · Touch 3-Finger hoch → runter · Controller LB + View (L1 + Share).',
   'stealth.clip.lens': 'Stealth-Linse (pro Spieler, ohne Flugbahn): Kamera-Button 3 s halten. Grüner Punkt = Treffer, roter Punkt = Foul.',
   'stealth.clip.pad': 'Stealth-Vibration & Linse (pro Spieler): 3× gleichzeitig LT + RT (L2 + R2) drücken. Nutzt die Einstellungen oben.',
+  'traj.good': 'Treffer',
+  'traj.skull': '8 versenkt!',
+  'traj.foul': 'Foul',
+  'traj.pot.one': 'Wird eingelocht',
+  'traj.pot.many': '{n} Kugeln eingelocht',
+  'traj.scratch': 'Foul · Weiß fällt',
+  'traj.noPot': 'Keine Kugel',
+  'traj.magnet': 'Magnet',
+  'traj.red': 'Rot',
+  'traj.cue': 'Weiß',
   'lang.de': 'Deutsch',
   'lang.en': 'English',
+  'lang.zh': '简体中文',
 }
 const en: Record<keyof typeof de, string> = {
   'page.table': 'Billiard table',
@@ -879,22 +891,36 @@ const en: Record<keyof typeof de, string> = {
   'stealth.clip.traj': 'Trajectory & magnetic aim: Keyboard hold X + C · Touch 3-finger swipe up → down · Controller LB + View (L1 + Share).',
   'stealth.clip.lens': 'Stealth lens (per player, no trajectory): Hold Camera button for 3 s. Green dot = pot, red dot = foul.',
   'stealth.clip.pad': 'Stealth rumble & lens (per player): Press LT + RT (L2 + R2) together 3×. Uses the settings above.',
+  'traj.good': 'On target',
+  'traj.skull': '8-ball lost!',
+  'traj.foul': 'Foul',
+  'traj.pot.one': 'Potted',
+  'traj.pot.many': '{n} balls potted',
+  'traj.scratch': 'Scratch · Cue ball',
+  'traj.noPot': 'No pot',
+  'traj.magnet': 'Snap',
+  'traj.red': 'Red',
+  'traj.cue': 'Cue',
   'lang.de': 'Deutsch',
   'lang.en': 'English',
+  'lang.zh': '简体中文',
 }
-export type Lang = 'de' | 'en'
-export const LANGS: readonly Lang[] = ['de', 'en']
+export type Lang = 'de' | 'en' | 'zh'
+export const LANGS: readonly Lang[] = ['zh', 'de', 'en']
 export type Key = keyof typeof de
-const dict: Record<Lang, Record<Key, string>> = { de, en }
+const dict: Record<Lang, Record<Key, string>> = { zh, de, en }
 
-export const langFrom = (nav: string | undefined): Lang => (nav?.toLowerCase().startsWith('de') ? 'de' : 'en')
-let lang: Lang = 'de'
+export const langFrom = (nav: string | undefined): Lang => {
+  const n = (nav ?? '').toLowerCase()
+  return n.startsWith('zh') ? 'zh' : n.startsWith('de') ? 'de' : 'en'
+}
+let lang: Lang = 'zh'
 const langListeners = new Set<() => void>()
 /** Switches the language; the listeners (every piece of UI with text) render their texts anew. */
 export const setLang = (l: Lang): void => {
   if (l === lang) return
   lang = l
-  if (typeof document !== 'undefined') document.documentElement.lang = l
+  if (typeof document !== 'undefined') document.documentElement.lang = l === 'zh' ? 'zh-CN' : l
   for (const cb of [...langListeners]) cb()
 }
 /** Called after every language change; returns the unsubscribe function. */

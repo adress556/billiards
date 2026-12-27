@@ -8,8 +8,14 @@ import { createDropdown, type Dropdown, type DropdownItem } from './dropdown.ts'
 import { NAME_MAX } from './settings.ts'
 import { animOf, medalSvg, tierOf } from './ach-badge.ts'
 
-export const achName = (a: Achievement) => a[currentLang()][0]
-export const achDesc = (a: Achievement) => a[currentLang()][1]
+/** The achievement texts exist in German and English only: Chinese falls back to English. */
+const achLang = (): 'de' | 'en' => {
+  const l = currentLang()
+  return l === 'zh' ? 'en' : l
+}
+
+export const achName = (a: Achievement) => a[achLang()][0]
+export const achDesc = (a: Achievement) => a[achLang()][1]
 const byKey = new Map(ACHIEVEMENTS.map((a) => [a.key, a]))
 
 function fmtDate(iso: string): string {
@@ -43,7 +49,7 @@ export function achievementList(p: Profile | null): HTMLElement {
     d.dataset.group = g
     const s = document.createElement('summary')
     const name = document.createElement('span')
-    name.textContent = GROUP_NAME[g][currentLang()]
+    name.textContent = GROUP_NAME[g][achLang()]
     const c = document.createElement('span')
     c.className = 'ach-group-count'
     c.textContent = `${done}/${items.length}`

@@ -31,7 +31,7 @@ export type Settings = { quality: QualitySetting; guides: GuideLevel; location: 
 export const NAME_MAX = 16
 export const SETTINGS_KEY = 'billard-settings'
 export const QUALITY_SETTINGS: readonly QualitySetting[] = ['auto', ...LEVELS]
-export const DEFAULT_SETTINGS: Settings = { quality: 'auto', guides: 'ghost', location: 'club', volume: 0.7, sound: true, ambience: true, lang: 'de', names: ['', ''], mode: 'match', aiLevel: 1, eightRules: 'wpa' }
+export const DEFAULT_SETTINGS: Settings = { quality: 'auto', guides: 'ghost', location: 'club', volume: 0.7, sound: true, ambience: true, lang: 'zh', names: ['', ''], mode: 'match', aiLevel: 1, eightRules: 'wpa' }
 
 /** A typed name, cleaned: whitespace collapsed, trimmed, at most NAME_MAX characters ("" stays ""). */
 export const cleanName = (raw: unknown): string => (typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '')
@@ -155,7 +155,7 @@ export function settingsPanel(get: () => Settings, change: (s: Settings, persist
     }),
     ambRow,
     vol,
-    segment('settings.lang', LANGS, (v) => t(v === 'de' ? 'lang.de' : 'lang.en'), () => get().lang, (lang) => change({ ...get(), lang }, true)),
+    segment('settings.lang', LANGS, (v) => t(`lang.${v}` as Key), () => get().lang, (lang) => change({ ...get(), lang }, true)),
   )
   function sync(): void {
     const s = get()

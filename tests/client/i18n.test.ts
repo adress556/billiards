@@ -3,8 +3,14 @@ import { FOUL_CODES, LANGS, NOTE_CODES, OPTIONS, REASONS, foulText, hasKey, note
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** The two dictionaries' key lists, read from the source (the dictionaries themselves are module-private). */
-function keysOf(lang: 'de' | 'en'): string[] {
+/** The dictionaries' key lists, read from the source (the dictionaries themselves are module-private). */
+function keysOf(lang: 'de' | 'en' | 'zh'): string[] {
+  if (lang === 'zh') {
+    const src = readFileSync(join(import.meta.dirname, '../../client/src/i18n.zh.ts'), 'utf8')
+    const start = src.indexOf('export const zh:')
+    const body = src.slice(start, src.indexOf('\n}\n', start))
+    return [...body.matchAll(/^\s+'([^']+)':/gm)].map((m) => m[1]!)
+  }
   const src = readFileSync(join(import.meta.dirname, '../../client/src/i18n.ts'), 'utf8')
   const start = src.indexOf(lang === 'de' ? 'const de = {' : 'const en: Record')
   const body = src.slice(start, src.indexOf('\n}\n', start))
@@ -18,6 +24,11 @@ describe('i18n', () => {
     expect(de.length).toBeGreaterThan(150)
     expect(new Set(de).size).toBe(de.length)
     expect([...en].sort()).toEqual([...de].sort())
+  })
+  it('Simplified Chinese has exactly the same keys as German', () => {
+    const de = keysOf('de')
+    const zh = keysOf('zh')
+    expect([...zh].sort()).toEqual([...de].sort())
   })
   it('every foul, note, option and rejection reason has a non-empty text in both languages', () => {
     for (const l of LANGS) {

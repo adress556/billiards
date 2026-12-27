@@ -1,6 +1,6 @@
 import { Color, PerspectiveCamera, Scene } from 'three'
 import { advance, type Clock } from './clock.ts'
-import { setLang, t } from './i18n.ts'
+import { currentLang, setLang, t } from './i18n.ts'
 import { CAM_MODES, isSpectator } from './render/camera.ts'
 import { readParams, GUIDE_LEVELS, type GuideLevel } from './params.ts'
 import { updateLamp } from './render/lighting.ts'
@@ -44,6 +44,7 @@ import { loadStealthConfig, RUMBLE_ACTIVATE, scaleRumble, StealthCheat, stealthL
 import { bindSettingsHold } from './ui/stealth-settings.ts'
 import { clearLiveState, loadLiveState, saveLiveState } from './app/persist.ts'
 import { controlsTourDialog, pickDevice, tourSeen } from './ui/controls-tour.ts'
+import { guideDialog } from './ui/guide.ts'
 import { topModal } from './ui/dialogs.ts'
 import { setLegalIntercept } from './ui/legal.ts'
 
@@ -58,7 +59,7 @@ const syncTheme = (loc: typeof settings.location) => {
   document.documentElement.dataset.location = loc
 }
 syncTheme(settings.location)
-document.documentElement.lang = settings.lang
+document.documentElement.lang = settings.lang === 'zh' ? 'zh-CN' : settings.lang
 const canvas = document.getElementById('view') as HTMLCanvasElement
 canvas.setAttribute('aria-label', t('page.table'))
 const loading = loadingScreen(document.getElementById('loading')!)
@@ -237,7 +238,8 @@ const host = createGameHost({
     if (changed) debug.swapped()
     stealthCheat.reset()
     flow.frameStart()
-    // the first game started from the menu: the controls help opens once by itself (never online, in scripts or the app)
+    // the first game started from the menu: the controls help opens once by itself (never online, in scripts or the app;
+    // in the Chinese UI the written guide opens instead of the German videos)
     if (autoTour) {
       autoTour = false
       if (!tourSeen()) setTimeout(() => {
@@ -282,6 +284,11 @@ let autoTour = false
 function openTour(): void {
   if (topModal()?.classList.contains('tour-dialog')) return
   const p = padState?.()
+  // the tour videos are German only: the Chinese UI opens the written guide instead
+  if (currentLang() === 'zh') {
+    guideDialog(() => padState?.().vendor ?? 'xbox')
+    return
+  }
   controlsTourDialog({ device: pickDevice({ coarse: matchMedia('(pointer: coarse)').matches, pad: !!p?.connected }), vendor: () => padState?.().vendor ?? 'xbox' })
 }
 /** The pads' state once the router exists (created further down; the HUD and the help ask for it later). */
