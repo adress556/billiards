@@ -66,7 +66,7 @@ export function legalDialog(doc: LegalDoc): Modal {
   const { title, body: html } = legalContent(PAGES[doc])
   const body = document.createElement('div')
   body.className = 'legal-body'
-  body.lang = 'de'
+  body.lang = 'zh-CN'
   body.dataset.doc = doc
   // the page's own text, bundled at build time (never anything from outside)
   body.innerHTML = html

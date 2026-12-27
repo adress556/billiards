@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseChangelog, plain } from '../../client/src/ui/changelog.ts'
-import { ABOUT, ABOUT_CHIPS, RELEASES } from '../../client/src/ui/about.ts'
+import { ABOUT, ABOUT_CHIPS } from '../../client/src/ui/about.ts'
 import { menuExtras } from '../../client/src/ui/menu.ts'
 import { fillGlyphs, GUIDE } from '../../client/src/ui/guide.ts'
 import { padLabels } from '../../client/src/ui/hint.ts'
@@ -70,9 +70,6 @@ describe('version and CHANGELOG.md', () => {
       }
     }
   })
-  it('the bundled changelog (about.ts, ?raw) is the file', () => {
-    expect(RELEASES).toEqual(rel)
-  })
   it('the README version badge names the package version and links the changelog', () => {
     const readme = read('README.md')
     const m = /img\.shields\.io\/badge\/Version-(\d+\.\d+\.\d+)-/.exec(readme)
@@ -90,15 +87,20 @@ describe('start menu: guide and about', () => {
 })
 
 describe('about links', () => {
-  it('source, changelog (in-app), privacy, imprint (both pages of this site); external ones open in a new tab', () => {
+  it('upstream source, this project, privacy, imprint; external ones open in a new tab; no donation or celox site left', () => {
     expect(ABOUT_CHIPS.map((c) => [c.id, c.href, c.external])).toEqual([
       ['about-source', 'https://github.com/pepperonas/billard', true],
-      ['about-changelog', null, false],
+      ['about-project', 'https://github.com/adress556/billiards', true],
       ['about-privacy', './datenschutz.html', false],
       ['about-imprint', './impressum.html', false],
     ])
-    expect(ABOUT.website).toBe('https://celox.io')
-    expect(ABOUT.donate).toBe('https://www.paypal.com/donate/?business=martin.pfeffer@celox.io&currency_code=EUR&item_name=Billard')
+    expect(ABOUT.author).toBe('Martin Pfeffer')
+    expect(ABOUT.source).toBe('https://github.com/pepperonas/billard')
+    expect(ABOUT.project).toBe('https://github.com/adress556/billiards')
+    expect(ABOUT.license).toBe('https://github.com/pepperonas/billard/blob/main/LICENSE')
+    expect(ABOUT.three).toBe('https://threejs.org')
+    expect(ABOUT.polyhaven).toBe('https://polyhaven.com')
+    expect(JSON.stringify(ABOUT)).not.toMatch(/celox|paypal|websockets/i)
   })
 })
 

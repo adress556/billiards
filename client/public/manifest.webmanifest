@@ -1,8 +1,8 @@
 {
-  "name": "Billard – 8-Ball & Snooker",
-  "short_name": "Billard",
-  "description": "8-Ball und Snooker mit echter Physik im Browser – zu zweit, gegen den Computer oder online. 8-ball and snooker with real physics in the browser.",
-  "lang": "de",
+  "name": "台球 · 斯诺克与美式八球",
+  "short_name": "台球",
+  "description": "3D 台球网页游戏，真实物理效果：斯诺克与美式八球，单机即玩，可对战电脑、双人对战或进入训练模式。",
+  "lang": "zh-CN",
   "id": "./",
   "start_url": "./",
   "scope": "./",

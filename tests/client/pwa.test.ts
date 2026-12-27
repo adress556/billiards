@@ -203,8 +203,9 @@ describe('installable app: manifest and icons', () => {
   }
   it('names, colours and display follow the plan', () => {
     expect(manifest).toMatchObject({
-      name: 'Billard – 8-Ball & Snooker',
-      short_name: 'Billard',
+      name: '台球 · 斯诺克与美式八球',
+      short_name: '台球',
+      lang: 'zh-CN',
       start_url: './',
       scope: './',
       display: 'fullscreen',
@@ -213,6 +214,8 @@ describe('installable app: manifest and icons', () => {
       theme_color: '#0d1a14',
       background_color: '#0d1a14',
     })
+    expect(String(manifest.description)).toMatch(/[\u4e00-\u9fff]/)
+    expect(String(manifest.description)).not.toMatch(/online/i)
   })
   it('icons 192/512, one maskable, the apple touch icon; every file exists in its size', () => {
     const icons = manifest.icons as { src: string; sizes: string; purpose?: string }[]
@@ -226,7 +229,8 @@ describe('installable app: manifest and icons', () => {
   })
   it('the page links the manifest, the icons and the title', () => {
     const html = readFileSync(join(__dirname, '../../client/index.html'), 'utf8')
-    expect(html).toContain('<title>Billard</title>')
+    expect(html).toContain('<title>台球 · 斯诺克与美式八球</title>')
+    expect(html).toContain('<html lang="zh-CN">')
     expect(html).toMatch(/<link rel="manifest" href="\.\/manifest\.webmanifest"/)
     expect(html).toMatch(/rel="apple-touch-icon" href="\.\/icon-180\.png"/)
     expect(html).toMatch(/rel="icon" href="\.\/favicon\.svg"/)
@@ -262,19 +266,26 @@ describe('browser tab icons and the link preview', () => {
     expect(sizes).toEqual([16, 32, 48])
   })
 
-  it('the share meta point at og.jpg (1200×630 JPEG) with German alt text, site name and locale', () => {
-    expect(meta('property', 'og:image')).toBe('https://billard.celox.io/og.jpg')
-    expect(meta('property', 'og:image:secure_url')).toBe('https://billard.celox.io/og.jpg')
-    expect(meta('property', 'og:image:type')).toBe('image/jpeg')
-    expect([meta('property', 'og:image:width'), meta('property', 'og:image:height')]).toEqual(['1200', '630'])
-    expect(meta('property', 'og:image:alt')).toMatch(/Billard/)
-    expect(meta('property', 'og:site_name')).toBe('Billard')
-    expect(meta('property', 'og:locale')).toBe('de_DE')
-    expect(meta('property', 'og:title')).toBe('Billard – 8-Ball & Snooker')
+  it('the share meta: Chinese title, site name, locale and description, no image tags, new domain', () => {
+    expect(meta('property', 'og:image')).toBeUndefined()
+    expect(meta('property', 'og:image:secure_url')).toBeUndefined()
+    expect(meta('property', 'og:image:type')).toBeUndefined()
+    expect(meta('property', 'og:image:width')).toBeUndefined()
+    expect(meta('property', 'og:image:height')).toBeUndefined()
+    expect(meta('property', 'og:image:alt')).toBeUndefined()
+    expect(meta('property', 'og:site_name')).toBe('台球')
+    expect(meta('property', 'og:locale')).toBe('zh_CN')
+    expect(meta('property', 'og:title')).toBe('台球 · 斯诺克与美式八球')
     expect(meta('property', 'og:description')!.length).toBeLessThanOrEqual(110)
-    expect(meta('name', 'twitter:card')).toBe('summary_large_image')
-    expect(meta('name', 'twitter:image')).toBe('https://billard.celox.io/og.jpg')
+    expect(meta('property', 'og:description')).toMatch(/[\u4e00-\u9fff]/)
+    expect(meta('property', 'og:url')).toBe('https://adress556.github.io/billiards/')
+    expect(html).toContain('<link rel="canonical" href="https://adress556.github.io/billiards/" />')
+    expect(meta('name', 'twitter:card')).toBe('summary')
+    expect(meta('name', 'twitter:image')).toBeUndefined()
+    expect(meta('name', 'twitter:image:alt')).toBeUndefined()
+    expect(html).not.toContain('og.jpg')
     expect(html).not.toContain('og.png')
+    expect(html).not.toContain('celox.io')
   })
 })
 
