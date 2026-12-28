@@ -133,6 +133,16 @@ export function startMenu(o: {
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') play()
     })
+    input.addEventListener('focus', () => {
+      // keep the field above the on-screen keyboard (iOS does not shrink the layout viewport)
+      requestAnimationFrame(() => {
+        try {
+          if (typeof input.scrollIntoView === 'function') input.scrollIntoView({ block: 'center' })
+        } catch {
+          /* older engines without options object: leave the scroll as it is */
+        }
+      })
+    })
     lab.append(dot, input)
     if (o.profiles) {
       const dd = createDropdown({

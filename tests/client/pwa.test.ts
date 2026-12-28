@@ -210,7 +210,7 @@ describe('installable app: manifest and icons', () => {
       scope: './',
       display: 'fullscreen',
       display_override: ['fullscreen', 'standalone'],
-      orientation: 'any',
+      orientation: 'landscape',
       theme_color: '#0d1a14',
       background_color: '#0d1a14',
     })

@@ -47,6 +47,7 @@ import { controlsTourDialog, pickDevice, tourSeen } from './ui/controls-tour.ts'
 import { guideDialog } from './ui/guide.ts'
 import { topModal } from './ui/dialogs.ts'
 import { setLegalIntercept } from './ui/legal.ts'
+import { createRotateHint } from './ui/rotate-hint.ts'
 
 // Thin wiring. The parts: app/ (renderer, the table scene per game, stage per quality level, fixed views, the session =
 // demo or game, the flow = menus, dialogs, scoreboard, HUD, context loss, debug hooks), game/ (strokes: rules or
@@ -69,6 +70,7 @@ if (isNativeApp) document.documentElement.classList.add('native-app')
 let nativePaused = false
 // debug &nolegal=1 (the e2e counter): Datenschutz and Impressum navigate to their pages instead of opening as dialogs
 setLegalIntercept(!(params.get('debug') === '1' && params.get('nolegal') === '1'))
+if (!isNativeApp) createRotateHint()
 // debug `&oldpocket=1`: the deep pocket bags before round 2 (the e2e check's broken variant), before any table is built
 useOldPockets(params.get('debug') === '1' && params.get('oldpocket') === '1')
 // debug `&noreturn=1`: potted pool balls stay hidden after the drop, nothing comes back in the ball return (the e2e

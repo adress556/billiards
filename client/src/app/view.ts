@@ -99,5 +99,8 @@ export function createView(o: { renderer: WebGLRenderer; scene: Scene; camera: P
   }
   reducedMotion.addEventListener('change', () => v.configure(o.ts().levels.level))
   window.addEventListener('resize', () => v.resize())
+  // some mobile webviews (and the iOS keyboard) resize only the visual viewport
+  const vv = window.visualViewport
+  if (vv && typeof vv.addEventListener === 'function') vv.addEventListener('resize', () => v.resize())
   return v
 }
