@@ -70,7 +70,6 @@ if (isNativeApp) document.documentElement.classList.add('native-app')
 let nativePaused = false
 // debug &nolegal=1 (the e2e counter): Datenschutz and Impressum navigate to their pages instead of opening as dialogs
 setLegalIntercept(!(params.get('debug') === '1' && params.get('nolegal') === '1'))
-if (!isNativeApp) createRotateHint()
 // debug `&oldpocket=1`: the deep pocket bags before round 2 (the e2e check's broken variant), before any table is built
 useOldPockets(params.get('debug') === '1' && params.get('oldpocket') === '1')
 // debug `&noreturn=1`: potted pool balls stay hidden after the drop, nothing comes back in the ball return (the e2e
@@ -145,6 +144,7 @@ let pairing: { ai: AiLevel | null; first: Player } = { ai: aiParam, first: 0 }
 const hudHidden = view !== null || params.get('hud') === '0'
 /** The start menu waits over the table (no input on it) until a game is chosen. */
 let menuUp = !direct && !hudHidden
+const rotateHint = isNativeApp ? null : createRotateHint({ menuOpen: () => menuUp })
 /**
  * The installable app (app/pwa.ts): the service worker (built game only; debug `&nosw=1` skips it — the offline check's
  * broken variant), the online/offline flag for the start menu, and the quiet update toast. The toast shows only at
@@ -318,6 +318,7 @@ const flow = createFlow({
   settings,
   start(c) {
     menuUp = false
+    rotateHint?.setMenu(false)
     audio.unlockNow()
     autoTour = !isNativeApp && params.get('debug') !== '1'
     pairing = { ai: c.mode === 'ai' ? c.level : null, first: 0 }
@@ -335,6 +336,8 @@ const flow = createFlow({
   mainMenu() {
     clearLiveState()
     menuUp = true
+    rotateHint?.leaveGame()
+    rotateHint?.setMenu(true)
     pairing = { ai: null, first: 0 }
     const loc = loadSettings().location
     syncTheme(loc)
@@ -373,6 +376,7 @@ function persistNow(): void {
 const restored = canPersist ? loadLiveState() : null
 if (restored && !restored.menuUp && restored.game) {
   menuUp = false
+  rotateHint?.setMenu(false)
   pairing = { ...restored.pairing }
   if (CAM_MODES.includes(restored.cam)) vw.chosen = restored.cam
   const rules = restored.game.rules.kind === '8ball' ? eightRulesOf(restored.game.rules) : 'wpa'

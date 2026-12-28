@@ -1,87 +1,195 @@
-import { deviceClass } from '../app/device.ts'
 import { t } from '../i18n.ts'
 import { txt } from './retext.ts'
 
-/** Portrait phones (touch, narrow): the layer asks to turn the device sideways. */
+/** Portrait phones (touch, narrow): the only devices that see the landscape tip and try a lock. */
 export const ROTATE_QUERY = '(orientation: portrait) and (pointer: coarse) and (max-width: 700px)'
-/** "Continue in portrait" holds for the rest of this tab session. */
-const ROTATE_OK_KEY = 'billard-rotate-ok'
 
 /**
- * The landscape-first hint: a phone held upright (portrait, touch, ≤ 700 px) sees an overlay asking to rotate;
- * "Continue in portrait" dismisses it for this session and the portrait layout works as before.
- * In fullscreen / the installed app the first touch also asks for a landscape lock (kept quiet where unsupported).
+ * Pure rule behind the Play-button lock: only a touch phone held upright and at most 700 px wide.
+ * Desktop (no coarse pointer) and landscape phones never try to lock or enter fullscreen.
  */
-export function createRotateHint(): void {
-  const root = document.getElementById('rotate-hint')
-  if (!root) return
-  const title = document.getElementById('rotate-title')
-  const text = document.getElementById('rotate-text')
-  const btn = document.getElementById('rotate-continue')
-  if (title) txt(title, () => t('rotate.title'))
-  if (text) txt(text, () => t('rotate.text'))
-  if (btn) txt(btn, () => t('rotate.continue'))
+export function shouldLockLandscape(o: { touch: boolean; width: number; height: number }): boolean {
+  return o.touch && o.width <= 700 && o.height > o.width
+}
 
-  let dismissed = false
-  try {
-    dismissed = sessionStorage.getItem(ROTATE_OK_KEY) === '1'
-  } catch {
-    /* storage blocked: remember in memory only */
-  }
+type WebkitDoc = Document & {
+  webkitFullscreenElement?: Element | null
+  webkitExitFullscreen?: () => Promise<void> | void
+}
+type WebkitEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void }
+type OrientationLike = { lock?: (o: string) => Promise<void> | void; unlock?: () => void }
+
+export interface RotateController {
+  /** Start menu open (true) or in game (false): picks the tip text and whether the top pill shows. */
+  setMenu(open: boolean): void
+  /** Play pressed (a real click): on a portrait touch phone ask for fullscreen, then lock landscape. */
+  enterGame(): void
+  /** Back to the start menu: release the orientation lock and leave a fullscreen we entered. */
+  leaveGame(): void
+}
+
+let controller: RotateController | null = null
+
+/** Called from the Play button's click handler (still inside the user gesture). Never throws, never blocks. */
+export function forceLandscapeOnPlay(): void {
+  controller?.enterGame()
+}
+
+/** The small "landscape is nicer" pill at the top of the start menu; hidden by CSS outside portrait phones. */
+export function menuRotateTip(): HTMLElement | null {
+  if (!controller) return null
+  const tip = document.createElement('p')
+  tip.className = 'rotate-tip'
+  txt(tip, () => t('rotate.title'))
+  return tip
+}
+
+/**
+ * The landscape hint for portrait phones (a non-blocking top pill) plus the best-effort landscape lock on Play.
+ * Everything browser-specific is silent: where fullscreen or orientation.lock is missing (iOS Safari in a tab), the
+ * game simply stays in portrait with the tip. Desktop and native app shell never call any of it.
+ */
+export function createRotateHint(o: { menuOpen: () => boolean }): RotateController {
+  const root = document.getElementById('rotate-hint')
+  const label = document.getElementById('rotate-text')
+  if (label) txt(label, () => t('rotate.text'))
   const mq = window.matchMedia(ROTATE_QUERY)
+  let inMenu = o.menuOpen()
+  let lockWanted = false
+  let locked = false
+  let enteredFullscreen = false
+  let pointerRetried = false
+
+  const touchPhone = (): boolean => window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 700
+  const isFullscreen = (): boolean => {
+    const d = document as WebkitDoc
+    return !!(d.fullscreenElement || d.webkitFullscreenElement)
+  }
+  /** The in-game pill: shown while the phone is upright (and no lock succeeded). Menu has its own inline tip. */
   const sync = (): void => {
-    const show = mq.matches && !dismissed
+    if (!root) return
+    const show = mq.matches && !locked && !inMenu
     root.hidden = !show
     root.setAttribute('aria-hidden', show ? 'false' : 'true')
-    if (show && btn) btn.focus({ preventScroll: true })
   }
-  btn?.addEventListener('click', () => {
-    dismissed = true
+  const tryLock = (): void => {
+    if (locked) return
     try {
-      sessionStorage.setItem(ROTATE_OK_KEY, '1')
-    } catch {
-      /* private mode without storage: the overlay stays closed until reload */
-    }
-    sync()
-  })
-  if (typeof mq.addEventListener === 'function') mq.addEventListener('change', sync)
-  else if (typeof mq.addListener === 'function') mq.addListener(sync)
-  sync()
-  bindOrientationLock()
-}
-
-/** Whether the page runs as an installed app or in fullscreen (where an orientation lock is allowed). */
-function isStandalone(): boolean {
-  const nav = navigator as Navigator & { standalone?: boolean }
-  return (
-    document.fullscreenElement !== null ||
-    window.matchMedia('(display-mode: fullscreen)').matches ||
-    window.matchMedia('(display-mode: standalone)').matches ||
-    nav.standalone === true
-  )
-}
-
-/** On a phone in fullscreen / installed mode: the first gesture asks for landscape once; failures stay silent. */
-function bindOrientationLock(): void {
-  if (typeof navigator === 'undefined' || deviceClass(navigator) !== 'phone') return
-  if (!window.matchMedia('(pointer: coarse)').matches) return
-  const tryLock = (): boolean => {
-    if (!isStandalone()) return false
-    try {
-      const so = screen.orientation as unknown as { lock?: (o: string) => Promise<void> } | undefined
-      if (!so || typeof so.lock !== 'function') return true
+      const so = (screen as Screen & { orientation?: OrientationLike }).orientation
+      if (!so || typeof so.lock !== 'function') return
       const p = so.lock('landscape')
-      if (p && typeof p.catch === 'function') p.catch(() => {})
+      if (p && typeof (p as Promise<void>).then === 'function') {
+        ;(p as Promise<void>).then(
+          () => {
+            locked = true
+            sync()
+          },
+          () => {
+            /* rejected (needs fullscreen / gesture / unsupported): keep the tip, stay playable */
+          },
+        )
+      } else {
+        locked = true
+        sync()
+      }
     } catch {
-      /* unsupported (iOS Safari): stay as it is */
+      /* unsupported or blocked: silent fallback to the non-blocking tip */
     }
-    return true
   }
-  const once = (): void => {
-    if (!tryLock()) return
-    window.removeEventListener('pointerdown', once, true)
-    window.removeEventListener('keydown', once, true)
+  const afterFullscreen = (): void => {
+    if (!lockWanted || locked) return
+    if (isFullscreen()) enteredFullscreen = true
+    tryLock()
   }
-  window.addEventListener('pointerdown', once, true)
-  window.addEventListener('keydown', once, true)
+  const requestFullscreenThenLock = (): void => {
+    const el = document.documentElement as WebkitEl
+    let req: (() => Promise<void> | void) | undefined
+    try {
+      req = el.requestFullscreen ?? el.webkitRequestFullscreen
+    } catch {
+      req = undefined
+    }
+    if (!req) {
+      tryLock()
+      return
+    }
+    try {
+      const r = req.call(el)
+      if (r && typeof (r as Promise<void>).then === 'function') {
+        ;(r as Promise<void>).then(afterFullscreen, () => {
+          if (lockWanted && !locked) tryLock()
+        })
+      } else afterFullscreen()
+    } catch {
+      if (lockWanted && !locked) tryLock()
+    }
+  }
+
+  const onPointer = (): void => {
+    if (inMenu || !lockWanted || locked || pointerRetried) return
+    if (!mq.matches || !touchPhone()) return
+    pointerRetried = true
+    // second gesture inside the game: retry fullscreen (if it never took) and the lock once
+    if (!isFullscreen() && !enteredFullscreen) requestFullscreenThenLock()
+    else tryLock()
+  }
+  const onFsChange = (): void => {
+    if (isFullscreen()) {
+      if (!inMenu) enteredFullscreen = true
+      if (lockWanted && !locked) tryLock()
+    } else {
+      enteredFullscreen = false
+      if (locked) {
+        locked = false
+        sync()
+      }
+    }
+  }
+  const onMq = (): void => sync()
+
+  document.addEventListener('fullscreenchange', onFsChange)
+  document.addEventListener('webkitfullscreenchange', onFsChange)
+  window.addEventListener('pointerdown', onPointer, true)
+  if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onMq)
+  else if (typeof mq.addListener === 'function') mq.addListener(onMq)
+  window.addEventListener('resize', onMq)
+
+  controller = {
+    setMenu(open: boolean) {
+      inMenu = open
+      sync()
+    },
+    enterGame() {
+      if (!shouldLockLandscape({ touch: touchPhone(), width: window.innerWidth, height: window.innerHeight })) return
+      lockWanted = true
+      locked = false
+      pointerRetried = false
+      requestFullscreenThenLock()
+    },
+    leaveGame() {
+      lockWanted = false
+      pointerRetried = false
+      locked = false
+      try {
+        const so = (screen as Screen & { orientation?: OrientationLike }).orientation
+        if (so && typeof so.unlock === 'function') so.unlock()
+      } catch {
+        /* no orientation API: nothing to unlock */
+      }
+      try {
+        const d = document as WebkitDoc
+        if (enteredFullscreen && (d.fullscreenElement || d.webkitFullscreenElement)) {
+          const exit = d.exitFullscreen ?? d.webkitExitFullscreen
+          const r = exit?.call(d)
+          if (r && typeof (r as Promise<void>).catch === 'function') (r as Promise<void>).catch(() => {})
+        }
+      } catch {
+        /* exiting fullscreen failed: stay quiet */
+      }
+      enteredFullscreen = false
+      sync()
+    },
+  }
+  sync()
+  return controller
 }

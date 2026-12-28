@@ -13,6 +13,7 @@ import type { PadVendor } from '../input/pad-nav.ts'
 import { VERSION } from './about.ts'
 import { createDropdown, type Dropdown } from './dropdown.ts'
 import type { ProfileStore } from '../achievements/profiles.ts'
+import { forceLandscapeOnPlay, menuRotateTip } from './rotate-hint.ts'
 
 /** Room-code alphabet and length (the offline build keeps a local copy so the menu never bundles the net module). */
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
@@ -109,6 +110,8 @@ export function startMenu(o: {
   const c: MenuChoice = { ...o.choice, names: [...o.choice.names] }
   const body = document.createElement('div')
   body.className = 'menu-body'
+  const rotateTip = menuRotateTip()
+  if (rotateTip) body.append(rotateTip)
   const names = document.createElement('fieldset')
   names.className = 'names'
   const namesLegend = txt(document.createElement('legend'), () => t(c.mode === 'match' ? 'menu.players' : 'menu.yourName'))
@@ -242,6 +245,7 @@ export function startMenu(o: {
   // the local profiles can change while the menu is open: follow them, and stop on close
   const unsubProfiles = o.profiles?.onChange(syncPickers)
   function play(): void {
+    forceLandscapeOnPlay()
     const done = finishChoice(c, [inputs[0]!.value, inputs[1]!.value])
     m?.close()
     o.play(done)

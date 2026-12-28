@@ -3,9 +3,8 @@ import type { ClientReason } from './game/controller.ts'
 import { zh } from './i18n.zh.ts'
 const de = {
   'page.table': 'Billardtisch',
-  'rotate.title': 'Bitte quer spielen',
-  'rotate.text': 'Im Querformat spielt es sich leichter – dreh das Gerät, um zu starten.',
-  'rotate.continue': 'Im Hochformat bleiben',
+  'rotate.title': 'Querformat ist angenehmer',
+  'rotate.text': 'Bitte das Handy quer halten',
   'loading': 'Tisch wird aufgebaut …',
   'hud.camera': 'Kamera',
   'hud.cameraKey': 'Kamera wechseln (Taste C)',
@@ -465,9 +464,8 @@ const de = {
 }
 const en: Record<keyof typeof de, string> = {
   'page.table': 'Billiard table',
-  'rotate.title': 'Please play in landscape',
-  'rotate.text': 'Landscape is easier to play – rotate your phone to start.',
-  'rotate.continue': 'Stay in portrait',
+  'rotate.title': 'Landscape is nicer to play',
+  'rotate.text': 'Please turn your phone sideways',
   'loading': 'Setting up the table …',
   'hud.camera': 'Camera',
   'hud.cameraKey': 'Switch camera (key C)',

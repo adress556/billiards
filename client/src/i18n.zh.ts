@@ -2,9 +2,8 @@ import type { Key } from './i18n.ts'
 
 export const zh: Record<Key, string> = {
   'page.table': '台球桌',
-  'rotate.title': '请横屏游玩',
-  'rotate.text': '横屏操作更方便，旋转手机后自动开始',
-  'rotate.continue': '继续竖屏',
+  'rotate.title': '横屏体验更佳',
+  'rotate.text': '请将手机横屏游玩',
   'loading': '球桌加载中 …',
   'hud.camera': '视角',
   'hud.cameraKey': '切换视角（C 键）',
