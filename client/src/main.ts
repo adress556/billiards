@@ -86,7 +86,32 @@ const { renderer, auto } = createRenderer(canvas, params, () => {
 })
 if (!params.has('q') && settings.quality !== 'auto') auto.pin(settings.quality)
 const scene = new Scene()
-scene.background = new Color(0x050404)
+// a dark warm backdrop (never pure black: if the render lags or the room is missing, the page stays readable)
+scene.background = new Color(0x121917)
+// debug `?lightdebug=1`: a small read-out of the lighting state (never shown by default)
+const lightDebug = params.get('lightdebug') === '1' ? (() => {
+  const el = document.createElement('pre')
+  el.id = 'lightdebug'
+  el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:40;margin:0;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.65);color:#9fe6c8;font:11px/1.35 ui-monospace,monospace;pointer-events:none;max-width:70vw;white-space:pre-wrap'
+  document.body.append(el)
+  return el
+})() : null
+const lightDebugText = (): string => {
+  const st = stage()
+  let lights = 0
+  let hemi = 0
+  let spots = 0
+  st.root.traverse((o) => {
+    const l = o as { isLight?: boolean; isHemisphereLight?: boolean; isSpotLight?: boolean }
+    if (l.isLight) lights++
+    if (l.isHemisphereLight) hemi++
+    if (l.isSpotLight) spots++
+  })
+  const bg = scene.background instanceof Color ? `#${scene.background.getHexString()}` : '-'
+  const env = scene.environment ? 'on' : 'none'
+  const envI = Number(scene.environmentIntensity ?? 0).toFixed(2)
+  return `q=${host.ts.levels.level} auto=${auto.level} env=${env} envI=${envI} bg=${bg} lights=${lights} (spot ${spots}, hemi ${hemi})`
+}
 const camera = new PerspectiveCamera(40, 1, 0.02, 50)
 let guideLevel: GuideLevel = guidesGiven ? guidesParam : settings.guides
 // the sound: made at the menu's Play, or at the first quiet moment after a gesture (no stroke, no playback, no pointer down)
@@ -583,6 +608,7 @@ function frame(now: number): void {
     if (!reduced) (stage().table.userData.update as ((d: number, c: typeof camera, imp?: number) => void) | undefined)?.(dt, camera, sloshImpulse)
     post.render()
     frames++
+    if (lightDebug && frames % 30 === 0) lightDebug.textContent = lightDebugText()
   }
   if (frames > 0) loading.firstFrame()
   requestAnimationFrame(frame)

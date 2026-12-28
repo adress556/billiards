@@ -47,6 +47,8 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 #hud-right { grid-area: cam; display: flex; gap: 8px; justify-content: flex-end; }
 #replay-btn.off { visibility: hidden; }
 #scoreboard { grid-area: board; justify-self: center; }
+#scoreboard.collapsed { display: none; }
+#score-toggle { grid-area: board; justify-self: center; min-height: 32px; height: 32px; padding: 0 12px; font-size: 12px; gap: 4px; border-radius: 999px; }
 .hud-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: 600 14px/1 system-ui, sans-serif; color: var(--ink); background: rgba(20, 16, 12, .78); border: 1px solid var(--line); border-radius: 999px; padding: 0 16px; min-height: 44px; min-width: 44px; cursor: pointer; touch-action: manipulation; }
 .btn, .option, .seg label, .chip { touch-action: manipulation; }
 .hud-btn, .btn, .option, .nom, .menu-legal a, .about-chips .chip, .ach-profiles .chip, .ach-tools .chip, .menu-account .chip, #update-toast { transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast), transform var(--t-fast) var(--ease-out), box-shadow var(--t-fast); }
@@ -186,7 +188,8 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   /* bottom left above the buttons, beside the spin panel: clear of the cue ball, which the aim camera keeps mid-screen */
   #update-toast, #update-toast:active { left: var(--safe-l); transform: none; bottom: calc(var(--safe-b) + 52px); max-width: calc(100vw - var(--safe-l) - 144px); }
   #update-toast:active { transform: scale(.97); }
-  #hud { grid-template-columns: auto 1fr auto; grid-template-areas: 'menu . cam' 'board board board'; row-gap: 4px; gap: 4px 6px; }
+  #hud { grid-template-columns: auto 1fr auto; grid-template-areas: 'menu toggle cam' 'board board board'; row-gap: 4px; gap: 4px 6px; }
+  #score-toggle { grid-area: toggle; }
   #menu-btn .label, #replay-btn .label, #help-btn .label, #cam-btn .cam-prefix { display: none; }
   #menu-btn, #replay-btn, #help-btn { padding: 0; width: 44px; }
   #cam-btn { padding: 0 11px; gap: 5px; font-size: 12px; }
@@ -525,6 +528,10 @@ legend { padding: 0; margin-bottom: var(--gap-label); font: 650 12px/1 system-ui
 #spin-disc .spin-ring::before, #spin-disc .spin-ring::after { content: ''; position: absolute; background: rgba(60, 50, 40, .28); }
 #spin-disc .spin-ring::before { left: 50%; top: -40%; bottom: -40%; width: 1px; }
 #spin-disc .spin-ring::after { top: 50%; left: -40%; right: -40%; height: 1px; }
+/* the 0.54 safe zone (dashed) and the 0.54–0.60 outer risk ring */
+#spin-disc .spin-risk { position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle closest-side, transparent 0 calc(var(--safe, 90%) - 0.5%), rgba(206, 68, 38, .16) var(--safe, 90%), rgba(206, 68, 38, .28) 100%); }
+#spin-disc .spin-safe { position: absolute; left: 50%; top: 50%; width: var(--safe, 90%); height: var(--safe, 90%); transform: translate(-50%, -50%); border-radius: 50%; box-sizing: border-box; border: 1.5px dashed rgba(176, 68, 30, .82); pointer-events: none; }
 #spin-disc .spin-dot { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #c8161d; box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0, 0, 0, .5); pointer-events: none; }
 #spin-ui .elev { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 44px; color: #f1ece2; font: 600 13px/1 system-ui, sans-serif; }
 #spin-ui .elev output { min-width: 3ch; text-align: center; }
@@ -565,6 +572,15 @@ legend { padding: 0; margin-bottom: var(--gap-label); font: 650 12px/1 system-ui
   #spin-reset { left: -14px; top: -14px; }
   #spin-reset .spin-reset-face { width: 24px; height: 24px; }
   #spin-reset svg { width: 14px; height: 14px; }
+}
+/* a touch screen held sideways: the spin disc is a main aiming control here, large enough for precise tip offsets
+   (120–144 px, never below 120 px even on short screens); the elevation slider follows the disc's height */
+@media (pointer: coarse) and (orientation: landscape) {
+  #spin-ui { padding: 7px 8px; gap: 7px; border-radius: 15px; }
+  #spin-disc { width: clamp(120px, 18vmin, 144px); height: clamp(120px, 18vmin, 144px); }
+  #spin-disc .spin-dot { width: 20px; height: 20px; margin: -10px 0 0 -10px; }
+  #spin-ui .elev { width: 36px; gap: 3px; font-size: 12px; }
+  #elev { width: 36px; height: clamp(120px, 18vmin, 144px); }
 }
 
 /* --- online: the shot clock under the scoreboard, the room's line, the lobby, the end dialog's note --- */

@@ -13,6 +13,7 @@ import type { PadVendor } from '../input/pad-nav.ts'
 import { controlsHelp, displayName, pauseMenu, startMenu, type MenuChoice, type Mode } from '../ui/menu.ts'
 import { cleanName, saveSettings, settingsPanel, type Settings } from '../ui/settings.ts'
 import { createTableUi, promptFor } from '../ui/table-ui.ts'
+import { boardAfterAim, boardMode, boardToggleLabelKey, initialBoardOpen, toggleBoard } from '../ui/scoreboard-state.ts'
 import type { Session } from './session.ts'
 import type { AiLevel } from '../../../shared/ai/index.ts'
 import { guideDialog } from '../ui/guide.ts'
@@ -92,7 +93,56 @@ export function createFlow(d: FlowDeps) {
     return out
   }
   const banner = createBanner(document.getElementById('banner')!, announcer.say)
-  const board = createScoreboard(document.getElementById('scoreboard')!)
+  const scoreEl = document.getElementById('scoreboard')!
+  const board = createScoreboard(scoreEl)
+  const scoreToggle = document.getElementById('score-toggle') as HTMLButtonElement | null
+  const narrowMq = matchMedia('(max-width: 700px)')
+  const boardKind = boardMode(coarse, narrowMq.matches)
+  let boardOpen = initialBoardOpen(boardKind)
+  let boardShown = false
+  /** Writes the collapse class, the toggle's visibility/text and its aria state; nothing changes unless needed. */
+  function applyBoard(): void {
+    const collapsible = boardKind === 'collapsible'
+    scoreEl.classList.toggle('collapsed', collapsible && !boardOpen)
+    if (!scoreToggle) return
+    const show = collapsible && boardShown && !d.hidden
+    if (scoreToggle.hidden === show) scoreToggle.hidden = !show
+    if (!show) return
+    const expanded = String(boardOpen)
+    if (scoreToggle.getAttribute('aria-expanded') !== expanded) scoreToggle.setAttribute('aria-expanded', expanded)
+    const label = `${t('score.label')} ${boardOpen ? '▴' : '▾'}`
+    if (scoreToggle.textContent !== label) scoreToggle.textContent = label
+    const tip = t(boardToggleLabelKey(boardOpen))
+    if (scoreToggle.getAttribute('aria-label') !== tip) scoreToggle.setAttribute('aria-label', tip)
+    if (scoreToggle.title !== tip) scoreToggle.title = tip
+  }
+  function setBoardOpen(open: boolean): void {
+    if (boardOpen === open) return
+    boardOpen = open
+    applyBoard()
+  }
+  scoreToggle?.addEventListener('click', (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (boardKind !== 'collapsible') return
+    setBoardOpen(toggleBoard(boardOpen))
+  })
+  // an open scoreboard on a phone collapses when tapped and never lets the tap fall through to the table
+  scoreEl.addEventListener('pointerdown', (e) => {
+    if (boardKind === 'collapsible' && boardOpen) e.stopPropagation()
+  })
+  scoreEl.addEventListener('click', (e) => {
+    if (boardKind !== 'collapsible' || !boardOpen) return
+    e.preventDefault()
+    e.stopPropagation()
+    setBoardOpen(false)
+  })
+  // starting to aim, pulling or touching the cloth on a phone puts the scoreboard away
+  d.canvas.addEventListener('pointerdown', (e) => {
+    if (boardKind !== 'collapsible') return
+    if (e.pointerType !== 'mouse' || coarse) setBoardOpen(boardAfterAim(boardKind, boardOpen))
+  }, { capture: true, passive: true })
+  applyBoard()
   const tableUi = createTableUi(
     { prompt: document.getElementById('prompt')!, spots: document.getElementById('pocket-spots')! },
     { call: (p) => d.session().call(p), nominate: (id) => d.session().nominate(id) },
@@ -132,6 +182,7 @@ export function createFlow(d: FlowDeps) {
   onLang(() => {
     board.refresh()
     tableUi.refresh()
+    applyBoard()
   })
 
   /** „Regeln: chinesisch (CBSA)“ / "Rules: Chinese (CBSA)". */
@@ -265,6 +316,8 @@ export function createFlow(d: FlowDeps) {
       if (s !== lastSession) {
         lastSession = s
         lastModel = null
+        boardOpen = initialBoardOpen(boardKind)
+        applyBoard()
         banner.hide()
         if (dialog) dialog.close()
         dialog = null
@@ -272,7 +325,9 @@ export function createFlow(d: FlowDeps) {
       }
       if (d.hidden || !s.interactive) {
         promptShown = false
+        boardShown = false
         board.render(null)
+        applyBoard()
         tableUi.render(null)
         return
       }
@@ -282,6 +337,8 @@ export function createFlow(d: FlowDeps) {
       const menu = d.menuOpen()
       const model = menu ? null : hudModel({ mode: s.mode === 'training' ? 'training' : 'match', game: g, names, pots: s.shots instanceof ShotController ? s.shots.pots.strokes : undefined, potsComplete: s.shots instanceof ShotController ? s.shots.pots.complete : true })
       board.render(model)
+      boardShown = model !== null
+      applyBoard()
       // announcements: who comes to the table, the game's end
       if (model) {
         const who = turnChange(lastModel, model)

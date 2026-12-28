@@ -5,6 +5,7 @@ import { clearPath, inD, inKitchen, placementFree } from '../rules/geometry.ts'
 import { baulkX, D_RADIUS, poolSpots } from '../rules/spots.ts'
 import type { SnookerState } from '../rules/snooker.ts'
 import type { Shot } from '../sim/cue.ts'
+import { POWER_MAX } from '../sim/cue.ts'
 import type { Ball, Vec2 } from '../sim/types.ts'
 import type { World } from '../sim/world.ts'
 import { bankPoint, ghostBall, len, lineEase, pocketAim, potEase, rails, unit } from './geometry.ts'
@@ -12,10 +13,10 @@ import type { Candidate } from './types.ts'
 
 /** Default cue elevation (sine, ≈ 5°) of the client's `aimToShot`. */
 export const ELEV = 0.087
-/** Cue tip speeds (m/s, range 0–8): soft / medium / firm. */
+/** Cue tip speeds (m/s, range 0–POWER_MAX): soft / medium / firm. */
 export const POWERS = [2, 4, 6] as const
 const BANK_POWER = 5
-const POOL_BREAK_POWER = 8
+const POOL_BREAK_POWER = POWER_MAX
 const SNOOKER_BREAK_POWER = 2
 const SAFETY_THIN_POWER = 1.5
 const SAFETY_FULL_POWER = 4

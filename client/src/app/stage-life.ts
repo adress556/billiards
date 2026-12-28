@@ -56,6 +56,8 @@ export function createStageLife(o: {
       disposeEnvironment = loadEnvironment(o.renderer, o.scene)
       o.configure(o.ts().levels.level)
       o.resize()
+      // re-warm the shaders and the new environment in the current quality level (no dark first frames)
+      o.swapped()
       settle = SETTLE
     },
     giveUp: o.giveUp,

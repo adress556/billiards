@@ -31,14 +31,64 @@ export const CUE = {
 }
 
 /**
- * A cue stroke. `dir` = horizontal aim direction (normalised, must be non-zero), `power` = cue
- * tip speed (m/s, clamped to 0–8), `a` = sideways tip offset in R fractions (+ = right of the
+ * Cue tip speed at full pull and the computer's power reference (m/s). The simulation still accepts legacy
+ * strokes up to 8 m/s (see the `power` clamp in `strikeCue`).
+ */
+export const POWER_MAX = 6.4
+/**
+ * Scale applied to the cue ball's angular velocity after a stroke (spin calibration): the spin response is about
+ * 29 % softer than the raw impulse (× 0.71), while the linear cue-ball speed is unchanged. Applied to everything
+ * the tip's angular impulse produces; collisions, cloth and cushions are untouched.
+ */
+export const SPIN_CALIBRATION = 0.71
+
+/**
+ * A cue stroke. `dir` = horizontal aim direction (normalised, must be non-zero), `power` = cue tip speed
+ * (m/s, clamped to 0–8), `a` = sideways tip offset in R fractions (+ = right of the
  * aim direction), `b` = vertical tip offset (+ = above centre), both clamped to |·| ≤ 0.6,
  * `elev` = sine of the cue elevation (clamped to 0–0.95; normal strokes use 0.087 ≈ 5°).
+ * `miscue` (optional) is the pre-decided outcome (a fixed-seed roll at the game layer); `miscueRoll`
+ * (optional, 0–1) lets the simulation compare a deterministic roll against `miscueChance`. When
+ * neither is given, the old deterministic rule `√(a² + b²) > CUE.miscue` applies.
  */
-export type Shot = { dir: Vec2; power: number; a: number; b: number; elev: number }
+export type Shot = { dir: Vec2; power: number; a: number; b: number; elev: number; miscue?: boolean; miscueRoll?: number }
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
+
+/** Knots of the miscue probability curve: [norm, chance at full power]. Monotone non-decreasing. */
+const MIS_CURVE: readonly (readonly [number, number])[] = [
+  [0.48, 0],
+  [0.50, 0.01],
+  [0.54, 0.08],
+  [0.57, 0.25],
+  [0.60, 0.60],
+  [0.85, 0.85],
+]
+
+/**
+ * Chance of a miscue for a tip offset of norm `√(a² + b²)` (in R) and tip speed `power` (m/s). Pure and
+ * monotone non-decreasing in both: no risk up to 0.48; 1 % at 0.50, 8 % at 0.54, 25 % at 0.57, 60 % at the
+ * 0.60 rim (at full power). The power factor runs from 0.5 (no power) to 1.0 (full `POWER_MAX`), so a soft
+ * stroke is less likely to miscue at the same offset.
+ */
+export function miscueChance(norm: number, power: number): number {
+  const n = Number.isFinite(norm) ? Math.max(0, norm) : 0
+  let base = MIS_CURVE[MIS_CURVE.length - 1]![1]
+  if (n <= MIS_CURVE[0]![0]) base = 0
+  else if (n < MIS_CURVE[MIS_CURVE.length - 1]![0]) {
+    for (let i = 1; i < MIS_CURVE.length; i++) {
+      const [x1, y1] = MIS_CURVE[i]!
+      const [x0, y0] = MIS_CURVE[i - 1]!
+      if (n <= x1) {
+        base = y0 + ((n - x0) / (x1 - x0)) * (y1 - y0)
+        break
+      }
+    }
+  }
+  const p = Number.isFinite(power) ? clamp(power / POWER_MAX, 0, 1) : 0
+  const factor = 0.5 + 0.5 * p
+  return clamp(base * factor, 0, 1)
+}
 
 /**
  * Strikes the cue ball (id 0, must exist and be on the table) as an impulse along the cue
@@ -50,8 +100,9 @@ const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x
  * CUE.jumpMinVz, else vz = 0; z = 0 at the start), plus impulsive cloth friction F = min(muSlide·N, 2/7·m·|u|) against the
  * contact slip u = v_xy + ω × (0, 0, −R) (2/7·m·|u| stops the slip exactly), Δv = F/m,
  * Δω = (r × F)/I. A massé therefore starts curving during the stroke. Squirt turns v_xy by tan ≈ squirt·a away from the hit side.
- * Miscue (√(a² + b²) > CUE.miscue after clamping): v and vz × miscueKeep (vz again dropped below
- * jumpMinVz), no spin.
+ * Miscue: decided by `shot.miscue` when given, else by `shot.miscueRoll < miscueChance(norm, power)`
+ * when a roll is given, else by the old deterministic rule `√(a² + b²) > CUE.miscue` after clamping;
+ * on a miscue v and vz × miscueKeep (vz again dropped below jumpMinVz), no spin.
  * The ball's previous motion is replaced; other balls are untouched. power 0 changes nothing.
  * `speed` = horizontal ball speed afterwards.
  */
@@ -96,7 +147,7 @@ export function strikeCue(w: World, shot: Shot): { miscue: boolean; speed: numbe
   sy /= sl
   let vx = vh * sx
   let vy = vh * sy
-  const k = P / I
+  const k = (P / I) * SPIN_CALIBRATION
   let wx = k * rc.x
   let wy = k * rc.y
   let wz = k * rc.z
@@ -119,7 +170,11 @@ export function strikeCue(w: World, shot: Shot): { miscue: boolean; speed: numbe
     wy -= (R * fx) / I
   }
 
-  const miscue = a * a + b * b > CUE.miscue * CUE.miscue
+  const norm = Math.sqrt(a * a + b * b)
+  let miscue: boolean
+  if (typeof shot.miscue === 'boolean') miscue = shot.miscue
+  else if (typeof shot.miscueRoll === 'number' && Number.isFinite(shot.miscueRoll)) miscue = shot.miscueRoll < miscueChance(norm, power)
+  else miscue = norm > CUE.miscue
   if (miscue) {
     vx *= CUE.miscueKeep
     vy *= CUE.miscueKeep

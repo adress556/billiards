@@ -1,5 +1,5 @@
 import { num, onLang, t, tf } from '../i18n.ts'
-import { ELEV_MAX_DEG, elevStep, elevView } from '../input/aim.ts'
+import { ELEV_MAX_DEG, elevStep, elevView, SPIN_SAFE_MAX } from '../input/aim.ts'
 
 /**
  * The spin disc and the elevation slider (bottom right). The disc is the cue ball seen from behind: a tap or a drag
@@ -47,13 +47,19 @@ export function createSpinUi(root: HTMLElement, d: SpinDeps): { update(visible: 
   const disc = document.createElement('button')
   disc.type = 'button'
   disc.id = 'spin-disc'
-  disc.title = t('spin.help')
+  const zoneText = () => `${t('spin.safe')} ≤ ${SPIN_SAFE_MAX.toFixed(2)} · ${t('spin.risk')} ${SPIN_SAFE_MAX.toFixed(2)}–${d.spinMax.toFixed(2)}`
+  disc.title = `${t('spin.help')} · ${zoneText()}`
+  disc.style.setProperty('--safe', `${(SPIN_SAFE_MAX / d.spinMax) * 100}%`)
   const ring = document.createElement('span')
   ring.className = 'spin-ring'
   ring.style.setProperty('--r', `${d.spinMax * 100}%`)
+  const risk = document.createElement('span')
+  risk.className = 'spin-risk'
+  const safe = document.createElement('span')
+  safe.className = 'spin-safe'
   const dot = document.createElement('span')
   dot.className = 'spin-dot'
-  disc.append(ring, dot)
+  disc.append(ring, risk, safe, dot)
   const elevBox = document.createElement('label')
   elevBox.className = 'elev'
   const range = document.createElement('input')
@@ -142,7 +148,7 @@ export function createSpinUi(root: HTMLElement, d: SpinDeps): { update(visible: 
   /** The power percent the line shows (null: no pad used). */
   let shownPower: number | null = null
   onLang(() => {
-    disc.title = t('spin.help')
+    disc.title = `${t('spin.help')} · ${zoneText()}`
     range.setAttribute('aria-label', t('elev.label'))
     label()
     last = ''
@@ -157,7 +163,7 @@ export function createSpinUi(root: HTMLElement, d: SpinDeps): { update(visible: 
     dot.style.left = `${50 + s.a * 50}%`
     dot.style.top = `${50 - s.b * 50}%`
     const text = spinText(s.a, s.b)
-    disc.setAttribute('aria-label', `${text}. ${t('spin.help')}`)
+    disc.setAttribute('aria-label', `${text}. ${t('spin.help')}. ${zoneText()}`)
     // the thumb is the elevation the stroke uses, like the label (the old one stayed lifted while focused: debug only)
     if (!d.stickyThumb || document.activeElement !== range || Number(range.value) < min) range.value = String(e)
     range.style.setProperty('--min', `${(min / ELEV_MAX_DEG) * 100}%`)

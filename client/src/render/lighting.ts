@@ -1,6 +1,7 @@
 import { lampAtmosphere } from './atmosphere.ts'
 import * as THREE from 'three'
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Table } from '../../../shared/sim/index.ts'
@@ -28,8 +29,12 @@ export const PRACTICAL_KELVIN = 2700
 import { ENV_FILE } from './media.ts'
 export { ENV_FILE }
 export const ENV_INTENSITY = 0.16
+/** Intensity of the procedural fallback environment (used until the HDRI is loaded, or when it cannot be loaded). */
+export const FALLBACK_ENV_INTENSITY = 0.55
 /** Tone mapping exposure for the whole scene (ACES Filmic). */
 export const EXPOSURE = 1.0
+/** Base intensity of the hemisphere fill light that keeps the table, balls and rails readable at every quality. */
+export const FILL_INTENSITY = 0.55
 
 /**
  * Black-body colour (Tanner Helland's fit), in linear RGB, red channel 1 for warm sources.
@@ -209,8 +214,17 @@ export function buildLighting(t: Table, q: Quality, location: Location = 'club')
   spot.angle = corner * 1.1
   spot.penumbra = Math.min(0.5, Math.max(0.12, 1 - (half(t.length / 2, 0) * 1.06) / spot.angle))
   // illuminance on the cloth's centre ≈ intensity / H² (physical units, candela)
-  spot.intensity = (location === 'dive' ? 6.1 : 7) * H * H
+  spot.intensity = (location === 'dive' ? 6.8 : 7) * H * H
   group.add(spot, spot.target)
+
+  // --- minimum ambient fill: a hemisphere light on every quality level (stronger on low and in the dark rooms) ----
+  // low has no point lights, no shadow map and no post chain: without a fill the room and the table's edges fall to
+  // near-black. The hemisphere light is cheap (no shadows, no specular) and keeps cloth, rails and balls readable.
+  const placeK = location === 'dive' ? 1.45 : location === 'miami' ? 1.2 : 1
+  const lowK = q === 'low' ? 1.35 : 1
+  const hemi = new THREE.HemisphereLight(0xfff2dd, 0x2a2018, FILL_INTENSITY * placeK * lowK)
+  hemi.name = 'fill-hemi'
+  group.add(hemi)
 
   spot.castShadow = s.shadowMap > 0
   if (spot.castShadow) {
@@ -412,25 +426,57 @@ function buildLamp(t: Table, location: Location = 'club'): THREE.Group {
 }
 
 /**
- * Loads the room HDRI into `scene.environment` (pre-filtered, for reflections) at a low intensity. Returns a function
- * that frees it.
+ * Loads the room HDRI into `scene.environment` (pre-filtered, for reflections) at a low intensity. A procedural
+ * room environment is applied at once as a fallback, so the scene is never left without an environment while the
+ * HDRI loads (or if it fails: offline, missing file, slow network). The HDRI replaces it when it arrives. Returns
+ * a function that frees both.
  */
 export function loadEnvironment(renderer: THREE.WebGLRenderer, scene: THREE.Scene): () => void {
   const pmrem = new THREE.PMREMGenerator(renderer)
   let target: THREE.WebGLRenderTarget | null = null
+  let fallback: THREE.WebGLRenderTarget | null = null
   let disposed = false
-  new HDRLoader().load(ENV_FILE, (tex) => {
-    if (!disposed) {
-      target = pmrem.fromEquirectangular(tex)
-      scene.environment = target.texture
-      scene.environmentIntensity = ENV_INTENSITY
-    }
-    tex.dispose()
+  let pmremGone = false
+  const freePmrem = () => {
+    if (pmremGone) return
+    pmremGone = true
     pmrem.dispose()
-  })
+  }
+  try {
+    const room = new RoomEnvironment()
+    fallback = pmrem.fromScene(room, 0.04)
+    room.dispose()
+    scene.environment = fallback.texture
+    scene.environmentIntensity = FALLBACK_ENV_INTENSITY
+  } catch {
+    // no renderer capability for the procedural environment: the hemisphere/ambient fill still lights the scene
+    fallback = null
+  }
+  new HDRLoader().load(
+    ENV_FILE,
+    (tex) => {
+      if (!disposed) {
+        target = pmrem.fromEquirectangular(tex)
+        scene.environment = target.texture
+        scene.environmentIntensity = ENV_INTENSITY
+        fallback?.dispose()
+        fallback = null
+      }
+      tex.dispose()
+      freePmrem()
+    },
+    undefined,
+    () => {
+      // keep the procedural fallback (environment stays set)
+      freePmrem()
+    },
+  )
   return () => {
     disposed = true
-    if (scene.environment === target?.texture) scene.environment = null
+    const env = scene.environment
+    if (env && (env === target?.texture || env === fallback?.texture)) scene.environment = null
     target?.dispose()
+    fallback?.dispose()
+    freePmrem()
   }
 }

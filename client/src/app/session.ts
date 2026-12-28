@@ -1,6 +1,6 @@
 import { Vector3, type PerspectiveCamera } from 'three'
 import type { SimEvent, Table, Vec2 } from '../../../shared/sim/index.ts'
-import { gameHash, needsCall, needsNomination, type EightRules, type Game, type GameKind, type PlayInput, type PlayResult, type Player, type PotEntry } from '../../../shared/game/index.ts'
+import { gameHash, needsCall, needsNomination, rollMiscue, type EightRules, type Game, type GameKind, type PlayInput, type PlayResult, type Player, type PotEntry } from '../../../shared/game/index.ts'
 import type { AiLevel } from '../../../shared/ai/index.ts'
 import { AiTurn, MIN_THINK, type AiAction, type AiThinker } from '../game/ai-turn.ts'
 import { firstContact, guideLines, type Contact } from '../aim/predict.ts'
@@ -13,6 +13,7 @@ import { freeSpot, placeOk, pocketOrder, type Zone } from '../game/placement.ts'
 import { TrainingController, type TrainRunner } from '../game/training.ts'
 import { returnOrder } from '../game/return-order.ts'
 import { Aim, aimToShot, CANCEL_PULL, COMPUTER, defaultAim, ELEV_MAX, padPercent, padPullNext, PlayerAims, minElevation, PULL_MAX, PullGesture, REST_GAP, SPIN_MAX, tapGuard } from '../input/aim.ts'
+import { pullAxisFor } from '../input/pull-axis.ts'
 import { pollGamepads } from '../input/gamepad.ts'
 import { mergeIntents, type Intents } from '../input/intents.ts'
 import { KeyInput, nominationForKey } from '../input/keys.ts'
@@ -39,8 +40,6 @@ export const KEY_PULL_TIME = 1.2
 const TURN_RATE = 0.7
 const ELEV_RATE = 0.4
 const SPIN_RATE = 0.8
-/** At most this share of the window's short side for a full pull, so it fits on screen in every camera. */
-const PULL_REACH = 0.25
 /** Keyboard placement steps (m): normal and with Shift. */
 const PLACE_STEP = 0.02
 const PLACE_FINE = 0.005
@@ -406,7 +405,10 @@ export function createSession(d: SessionDeps) {
   const cueBack = (): number => (gesture === null && !keyPulling && canAim() && d.padPower?.() ? aim.padPull : aim.state.pull)
   function fire(pull: number, shownPull: number): void {
     const shot = aimToShot({ ...aim.state, pull })
-    launch(shots.inputFor(shot), shownPull)
+    const g = shots.game
+    // deterministic miscue roll from the fixed seed, stroke number and seat: worker, replay and re-simulation agree
+    const { miscue } = rollMiscue(g.seed, g.shotNo, g.rules.turn, shot.a, shot.b, shot.power)
+    launch(shots.inputFor({ ...shot, miscue }), shownPull)
   }
   /** Strikes `input` (the person's aim, or the computer's move as it chose it); the cue is drawn from `shownPull`. */
   function launch(input: PlayInput, shownPull: number, byAi = false): void {
@@ -786,10 +788,9 @@ export function createSession(d: SessionDeps) {
     const { toButt } = cueAxis(view(0), table.R)
     const a = toScreen(canvas, camera, c)
     const b = toScreen(canvas, camera, c.clone().addScaledVector(toButt, 0.1))
-    const len = Math.hypot(b.x - a.x, b.y - a.y)
-    const reach = (PULL_REACH * Math.min(window.innerWidth, window.innerHeight)) / PULL_MAX
-    if (len < 1) return { back: { x: 0, y: 1 }, pxPerM: reach }
-    return { back: { x: (b.x - a.x) / len, y: (b.y - a.y) / len }, pxPerM: Math.min(len / 0.1, reach) }
+    // fixed screen mapping (short side × 0.38, 120–260 px for a full pull), independent of camera zoom; only the
+    // screen-space direction of the cue's butt comes from the projection
+    return pullAxisFor({ x: b.x - a.x, y: b.y - a.y }, window.innerWidth, window.innerHeight)
   }
 
   let keys: KeyInput | null = null

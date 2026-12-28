@@ -1,5 +1,6 @@
 import { clampSpin, ELEV_MAX, ELEV_MAX_DEG, PULL_MAX, type Game } from '../../../shared/game/index.ts'
 import type { Shot, Vec2 } from '../../../shared/sim/index.ts'
+import { POWER_MAX } from '../../../shared/sim/index.ts'
 import { ballsOn } from '../../../shared/ai/candidates.ts'
 import { clearPath } from '../../../shared/rules/geometry.ts'
 
@@ -12,13 +13,13 @@ import { clearPath } from '../../../shared/rules/geometry.ts'
 // the cue's reach (lowest elevation that clears rails and balls), its dimensions and the spin disc: shared with the
 // computer's search since step 6 (ruling R10), re-exported here so the client keeps one import path
 export {
-  BUTT_D, CLEARANCE, clampSpin, CUE_LENGTH, cueClears, ELEV_MAX, ELEV_MAX_DEG, minElevation, PULL_MAX, REST_GAP, SPIN_MAX, TIP_D,
+  BUTT_D, CLEARANCE, clampSpin, CUE_LENGTH, cueClears, ELEV_MAX, ELEV_MAX_DEG, minElevation, PULL_MAX, REST_GAP, SPIN_MAX, SPIN_SAFE_MAX, TIP_D,
 } from '../../../shared/game/index.ts'
 
-/** Cue tip speed at full pull (m/s; the simulation caps a stroke there). */
-export const POWER_MAX = 8
+/** Cue tip speed at full pull (m/s, shared with the simulation and the computer's search). */
+export { POWER_MAX }
 /** Power curve exponent: below linear at the low end, so soft strokes are easy to dose. */
-export const POWER_EXP = 1.4
+export const POWER_EXP = 1.15
 /** Default elevation (sine, ≈ 5°). */
 export const DEFAULT_ELEV = 0.087
 /** A pull pushed back under this (or never longer) when released is no stroke. */
@@ -57,7 +58,7 @@ export type AimState = { dir: Vec2; pull: number /* m, 0..PULL_MAX */; a: number
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
 
-/** Cue tip speed for a pull (m): POWER_MAX · (pull / PULL_MAX)^1.4. */
+/** Cue tip speed for a pull (m): POWER_MAX · (pull / PULL_MAX)^POWER_EXP. */
 export function power(pull: number): number {
   return POWER_MAX * clamp(pull / PULL_MAX, 0, 1) ** POWER_EXP
 }

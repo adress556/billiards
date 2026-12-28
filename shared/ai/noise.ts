@@ -1,11 +1,12 @@
 import type { Shot } from '../sim/cue.ts'
+import { POWER_MAX } from '../sim/cue.ts'
 import type { LevelParams } from './types.ts'
 
 /** √3: scales the centred Irwin–Hall sum of 4 uniforms (variance 4/12) to σ = 1. */
 const SQRT3 = 1.7320508075688772
-const SPIN_MAX = 0.6
+/** The computer stays inside the safe zone of the spin disc (≤ 0.50): no miscues from AI strokes. */
+const AI_SPIN_MAX = 0.5
 const POWER_MIN = 0.1
-const POWER_MAX = 8
 
 /** Approximately normal draw (Irwin–Hall, 4 uniforms), mean 0, σ 1, range ±2√3. */
 export function gauss(r: () => number): number {
@@ -14,8 +15,8 @@ export function gauss(r: () => number): number {
 
 /**
  * The execution error of a level: `dir` turned by ≈ `angleSigma·gauss` radians (perpendicular
- * offset, then normalised), power `× (1 + powerSigma·gauss)` clamped to 0.1–8, `a`/`b` shifted by
- * `spinSigma·gauss` and pulled back into the 0.6 spin disc. `elev` is kept. Draws in a fixed order.
+ * offset, then normalised), power `× (1 + powerSigma·gauss)` clamped to 0.1–POWER_MAX, `a`/`b` shifted by
+ * `spinSigma·gauss` and pulled back into the 0.5 safe spin disc. `elev` is kept. Draws in a fixed order.
  */
 export function perturb(shot: Shot, p: LevelParams, r: () => number): Shot {
   const l = Math.sqrt(shot.dir.x * shot.dir.x + shot.dir.y * shot.dir.y)
@@ -29,9 +30,9 @@ export function perturb(shot: Shot, p: LevelParams, r: () => number): Shot {
   let a = shot.a + p.spinSigma * gauss(r)
   let b = shot.b + p.spinSigma * gauss(r)
   const s = Math.sqrt(a * a + b * b)
-  if (s > SPIN_MAX) {
-    a = (a * SPIN_MAX) / s
-    b = (b * SPIN_MAX) / s
+  if (s > AI_SPIN_MAX) {
+    a = (a * AI_SPIN_MAX) / s
+    b = (b * AI_SPIN_MAX) / s
   }
   return { dir: { x: nx / nl, y: ny / nl }, power, a, b, elev: shot.elev }
 }
