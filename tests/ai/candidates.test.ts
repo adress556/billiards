@@ -107,7 +107,7 @@ describe('candidates', () => {
     expect(cs.filter((c) => c.kind === 'break')).toHaveLength(1)
     expect(cs.filter((c) => c.kind === 'pot')).toHaveLength(0)
     const b = cs.find((c) => c.kind === 'break')!
-    expect(b.shot.power).toBe(6.4)
+    expect(b.shot.power).toBe(7.2)
     expect(b.place).toBeDefined()
     // aimed at the apex (smallest x of the rack)
     const apex = g.world.balls.filter((x) => x.id !== 0).reduce((m, x) => (x.p.x < m.p.x ? x : m))

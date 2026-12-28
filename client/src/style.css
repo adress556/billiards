@@ -47,8 +47,9 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 #hud-right { grid-area: cam; display: flex; gap: 8px; justify-content: flex-end; }
 #replay-btn.off { visibility: hidden; }
 #scoreboard { grid-area: board; justify-self: center; }
+#scoreboard { cursor: pointer; }
 #scoreboard.collapsed { display: none; }
-#score-toggle { grid-area: board; justify-self: center; min-height: 32px; height: 32px; padding: 0 12px; font-size: 12px; gap: 4px; border-radius: 999px; }
+#score-toggle { grid-area: board; justify-self: center; min-height: 32px; height: 32px; padding: 0 12px; font-size: 12px; gap: 4px; border-radius: 999px; z-index: 2; }
 .hud-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: 600 14px/1 system-ui, sans-serif; color: var(--ink); background: rgba(20, 16, 12, .78); border: 1px solid var(--line); border-radius: 999px; padding: 0 16px; min-height: 44px; min-width: 44px; cursor: pointer; touch-action: manipulation; }
 .btn, .option, .seg label, .chip { touch-action: manipulation; }
 .hud-btn, .btn, .option, .nom, .menu-legal a, .about-chips .chip, .ach-profiles .chip, .ach-tools .chip, .menu-account .chip, #update-toast { transition: background-color var(--t-fast), border-color var(--t-fast), color var(--t-fast), transform var(--t-fast) var(--ease-out), box-shadow var(--t-fast); }
@@ -514,6 +515,7 @@ legend { padding: 0; margin-bottom: var(--gap-label); font: 650 12px/1 system-ui
 @media (prefers-reduced-motion: reduce) {
   .modal-back, .panel.modal, #banner.show, .pocket-spot, .menu-body .row-in, .modal-back.closing, .modal-back.closing > .panel.modal { animation: none !important; }
   .sb-player, .seg span, .seg-glide, .guide-section summary::after, .panel.modal, .hud-btn, .btn, .option, .nom, .menu-legal a, .about-chips .chip, #update-toast, .name-field input { transition: none !important; }
+  .sb-player.turn-flash { animation: none !important; }
   .hud-btn:active, .btn:active, .option:active, .nom:active, .about-chips .chip:active, .seg label:active input + span { transform: none; }
   #update-toast:active { transform: translateX(-50%); }
 }
@@ -524,14 +526,15 @@ legend { padding: 0; margin-bottom: var(--gap-label); font: 650 12px/1 system-ui
 #spin-disc { position: relative; width: 96px; height: 96px; padding: 0; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .35); cursor: crosshair; touch-action: none;
   background: radial-gradient(circle at 36% 30%, #ffffff 0, #f3efe4 38%, #cfc8b6 78%, #a49c88 100%); box-shadow: inset 0 -6px 12px rgba(0, 0, 0, .18); }
 #spin-disc:focus-visible { outline: 2px solid #f0c27a; outline-offset: 3px; }
-#spin-disc .spin-ring { position: absolute; left: 50%; top: 50%; width: calc(var(--r) * 1); height: calc(var(--r) * 1); transform: translate(-50%, -50%); border-radius: 50%; border: 1.5px dashed rgba(60, 50, 40, .55); pointer-events: none; }
-#spin-disc .spin-ring::before, #spin-disc .spin-ring::after { content: ''; position: absolute; background: rgba(60, 50, 40, .28); }
-#spin-disc .spin-ring::before { left: 50%; top: -40%; bottom: -40%; width: 1px; }
-#spin-disc .spin-ring::after { top: 50%; left: -40%; right: -40%; height: 1px; }
-/* the 0.54 safe zone (dashed) and the 0.54–0.60 outer risk ring */
+/* the outer rim (radius = SPIN_MAX = 0.60) with a faint crosshair */
+#spin-disc .spin-ring { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; border-radius: 50%; border: 1px dashed rgba(60, 50, 40, .38); pointer-events: none; }
+#spin-disc .spin-ring::before, #spin-disc .spin-ring::after { content: ''; position: absolute; background: rgba(60, 50, 40, .24); }
+#spin-disc .spin-ring::before { left: 50%; top: 6%; bottom: 6%; width: 1px; }
+#spin-disc .spin-ring::after { top: 50%; left: 6%; right: 6%; height: 1px; }
+/* the safe zone (SPIN_SAFE_MAX = 0.50, dashed at 83.33 % of the disc) and the 0.50–0.60 outer risk ring */
 #spin-disc .spin-risk { position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle closest-side, transparent 0 calc(var(--safe, 90%) - 0.5%), rgba(206, 68, 38, .16) var(--safe, 90%), rgba(206, 68, 38, .28) 100%); }
-#spin-disc .spin-safe { position: absolute; left: 50%; top: 50%; width: var(--safe, 90%); height: var(--safe, 90%); transform: translate(-50%, -50%); border-radius: 50%; box-sizing: border-box; border: 1.5px dashed rgba(176, 68, 30, .82); pointer-events: none; }
+  background: radial-gradient(circle closest-side, transparent 0 calc(var(--safe, 83.33%) - 0.5%), rgba(206, 68, 38, .15) var(--safe, 83.33%), rgba(206, 68, 38, .30) 100%); }
+#spin-disc .spin-safe { position: absolute; left: 50%; top: 50%; width: var(--safe, 83.33%); height: var(--safe, 83.33%); transform: translate(-50%, -50%); border-radius: 50%; box-sizing: border-box; border: 1.5px dashed rgba(176, 68, 30, .86); pointer-events: none; }
 #spin-disc .spin-dot { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #c8161d; box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0, 0, 0, .5); pointer-events: none; }
 #spin-ui .elev { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 44px; color: #f1ece2; font: 600 13px/1 system-ui, sans-serif; }
 #spin-ui .elev output { min-width: 3ch; text-align: center; }
@@ -573,14 +576,44 @@ legend { padding: 0; margin-bottom: var(--gap-label); font: 650 12px/1 system-ui
   #spin-reset .spin-reset-face { width: 24px; height: 24px; }
   #spin-reset svg { width: 14px; height: 14px; }
 }
-/* a touch screen held sideways: the spin disc is a main aiming control here, large enough for precise tip offsets
-   (120–144 px, never below 120 px even on short screens); the elevation slider follows the disc's height */
+/* a touch screen held sideways: a compact but precise spin disc (100–116 px), small white-rimmed dot (11 px);
+   the elevation slider follows the disc's height */
 @media (pointer: coarse) and (orientation: landscape) {
-  #spin-ui { padding: 7px 8px; gap: 7px; border-radius: 15px; }
-  #spin-disc { width: clamp(120px, 18vmin, 144px); height: clamp(120px, 18vmin, 144px); }
-  #spin-disc .spin-dot { width: 20px; height: 20px; margin: -10px 0 0 -10px; }
-  #spin-ui .elev { width: 36px; gap: 3px; font-size: 12px; }
-  #elev { width: 36px; height: clamp(120px, 18vmin, 144px); }
+  #spin-ui { padding: 5px 7px; gap: 6px; border-radius: 13px; }
+  #spin-disc { width: clamp(100px, 13.5vmin, 116px); height: clamp(100px, 13.5vmin, 116px); }
+  #spin-disc .spin-dot { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0, 0, 0, .5); }
+  #spin-ui .elev { width: 32px; gap: 2px; font-size: 11px; }
+  #elev { width: 32px; height: clamp(100px, 13.5vmin, 116px); }
+  #spin-reset { left: -13px; top: -13px; }
+  #spin-reset .spin-reset-face { width: 24px; height: 24px; }
+  #spin-reset svg { width: 14px; height: 14px; }
+}
+/* short landscape phones: keep a smaller breakpoint that is still usable (84–100 px) */
+@media (max-height: 500px) and (pointer: coarse) and (orientation: landscape) {
+  #spin-ui { padding: 4px 5px; gap: 5px; border-radius: 12px; }
+  #spin-disc { width: clamp(84px, 16vmin, 100px); height: clamp(84px, 16vmin, 100px); }
+  #spin-disc .spin-dot { width: 10px; height: 10px; margin: -5px 0 0 -5px; }
+  #spin-ui .elev { width: 28px; gap: 2px; font-size: 10px; }
+  #elev { width: 28px; height: clamp(84px, 16vmin, 100px); }
+  #spin-reset { left: -12px; top: -12px; }
+  #spin-reset .spin-reset-face { width: 22px; height: 22px; }
+  #spin-reset svg { width: 13px; height: 13px; }
+}
+
+/* --- ball in hand on a touch screen: the second step (confirm the dragged cue ball), bottom centre, clear of the
+   actions on the left and the spin panel on the right --- */
+#place-confirm { position: fixed; z-index: 7; left: 50%; bottom: calc(var(--safe-b) + 12px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px; width: max-content; max-width: min(78vw, 340px); pointer-events: none; }
+#place-confirm[hidden] { display: none; }
+#place-confirm .place-hint { margin: 0; padding: 6px 12px; border-radius: 999px; background: rgba(16, 12, 9, .82); border: 1px solid rgba(241, 236, 226, .18); color: var(--ink-soft); font: 600 12px/1.3 system-ui, sans-serif; text-align: center; }
+#place-confirm-btn { pointer-events: auto; min-width: 132px; min-height: 46px; padding: 0 26px; background: linear-gradient(180deg, var(--gold), var(--gold-deep)); border-color: transparent; color: var(--on-gold); font-weight: 700; letter-spacing: .02em; box-shadow: 0 6px 20px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, .4); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#place-confirm-btn:disabled { opacity: .45; filter: grayscale(.35); box-shadow: none; cursor: default; }
+@media (hover: hover) { #place-confirm-btn:not(:disabled):hover { filter: brightness(1.07); } }
+#place-confirm-btn:active:not(:disabled) { transform: scale(.98); }
+@media (max-width: 700px) and (orientation: portrait) { #place-confirm { bottom: calc(var(--safe-b) + 84px); } }
+@media (max-height: 500px) and (pointer: coarse) and (orientation: landscape) {
+  #place-confirm { bottom: calc(var(--safe-b) + 8px); gap: 4px; }
+  #place-confirm .place-hint { padding: 4px 10px; font-size: 11px; }
+  #place-confirm-btn { min-width: 118px; min-height: 42px; padding: 0 22px; font-size: 13px; }
 }
 
 /* --- online: the shot clock under the scoreboard, the room's line, the lobby, the end dialog's note --- */
@@ -991,6 +1024,11 @@ html.native-app #traj-verdict {
   border-radius: 2px;
   background: linear-gradient(90deg, transparent, var(--gold), transparent);
 }
+.sb-player.turn-flash { animation: sb-turn-flash 1s ease-out; }
+@keyframes sb-turn-flash {
+  0% { background: rgba(240, 194, 122, .42); box-shadow: 0 0 0 2px var(--gold), 0 0 22px rgba(240, 194, 122, .7); }
+  100% { background: linear-gradient(145deg, var(--accent-glow), transparent 110%); box-shadow: inset 0 0 0 1px var(--line-gold); }
+}
 .sb-name { font-weight: 720; letter-spacing: .005em; }
 .sb-score { font-family: system-ui, sans-serif; font-weight: 720; letter-spacing: -.05em; }
 .sb-state, .sb-glabel, .sb-rules { color: var(--ink-soft); }
@@ -1082,6 +1120,15 @@ html.native-app #traj-verdict {
   .menu.start .rules .seg[data-n="3"] { --cols: 1; }
   #actions { gap: 4px; }
   #actions .hud-btn { padding: 0 9px; font-size: 12px; gap: 4px; }
+  /* very narrow phones: compact top bar and scoreboard so menu / toggle / right buttons never touch */
+  #hud { gap: 4px 5px; }
+  #hud-right { gap: 4px; }
+  #score-toggle { padding: 0 9px; font-size: 11.5px; }
+  #scoreboard { padding: 2px; }
+  .sb-player { padding: 2px 4px; }
+  .sb-mid { padding: 2px 4px; }
+  .sb-name { font-size: 11.5px; }
+  .sb-score { font-size: 18px; }
 }
 /* P4c: non-blocking landscape tip (portrait touch phones only), never intercepts touches, sits below dialogs */
 #rotate-hint { position: fixed; z-index: 19; top: calc(var(--safe-t) + 52px); left: max(12px, var(--safe-l)); right: max(12px, var(--safe-r)); margin-inline: auto; width: fit-content; max-width: calc(100vw - var(--safe-l) - var(--safe-r) - 24px); box-sizing: border-box; display: none; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 999px; background: rgba(20, 16, 12, .88); border: 1px solid var(--line-gold); color: var(--gold); font: 600 12.5px/1.3 system-ui, sans-serif; text-align: center; pointer-events: none; box-shadow: 0 8px 22px rgba(0, 0, 0, .4); }

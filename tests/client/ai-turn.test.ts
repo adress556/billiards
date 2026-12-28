@@ -54,7 +54,7 @@ const kinds = (fs: Frame[]) => fs.map((f) => f.a.kind).filter((k, i, all) => i =
 
 describe('pullFor', () => {
   it('is the inverse of the pull-to-power curve', () => {
-    for (const p of [0.3, 1, 2, 4, 6, 6.4]) expect(power(pullFor(p))).toBeCloseTo(p, 9)
+    for (const p of [0.3, 1, 2, 4, 6, 6.4, 7.2]) expect(power(pullFor(p))).toBeCloseTo(p, 9)
     expect(pullFor(20)).toBe(PULL_MAX)
     expect(pullFor(0)).toBe(0)
   })

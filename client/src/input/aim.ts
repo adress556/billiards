@@ -18,8 +18,8 @@ export {
 
 /** Cue tip speed at full pull (m/s, shared with the simulation and the computer's search). */
 export { POWER_MAX }
-/** Power curve exponent: below linear at the low end, so soft strokes are easy to dose. */
-export const POWER_EXP = 1.15
+/** Power curve exponent: nearly linear, with a slightly finer low end so soft strokes are easy to dose. */
+export const POWER_EXP = 1.05
 /** Default elevation (sine, ≈ 5°). */
 export const DEFAULT_ELEV = 0.087
 /** A pull pushed back under this (or never longer) when released is no stroke. */

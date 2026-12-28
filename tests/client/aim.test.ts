@@ -16,6 +16,7 @@ import {
   minElevation,
   power,
   POWER_MAX,
+  POWER_EXP,
   PULL_MAX,
   pullFor,
   PullGesture,
@@ -46,23 +47,24 @@ function lone(at: { x: number; y: number }, others: { id: number; x: number; y: 
 }
 
 describe('power curve', () => {
-  it('is 0 at no pull, POWER_MAX (6.4) at PULL_MAX (0.35 m), monotone and fine at the low end (exponent 1.15)', () => {
-    expect(POWER_MAX).toBe(6.4)
+  it('is 0 at no pull, POWER_MAX (7.2) at PULL_MAX (0.35 m), monotone and almost linear (exponent 1.05)', () => {
+    expect(POWER_MAX).toBe(7.2)
     expect(PULL_MAX).toBe(0.35)
     expect(power(0)).toBe(0)
-    expect(power(PULL_MAX)).toBeCloseTo(6.4, 12)
-    expect(power(PULL_MAX / 2)).toBeCloseTo(6.4 * 0.5 ** 1.15, 12)
-    expect(power(PULL_MAX / 2)).toBeLessThan(3.2) // below linear: the low end is finer
+    expect(POWER_EXP).toBe(1.05)
+    expect(power(PULL_MAX)).toBeCloseTo(7.2, 12)
+    expect(power(PULL_MAX / 2)).toBeCloseTo(7.2 * 0.5 ** 1.05, 12)
+    expect(power(PULL_MAX / 2)).toBeLessThan(3.6) // slightly below linear: the low end stays fine
     let last = -1
     for (let p = 0; p <= PULL_MAX; p += 0.001) {
       expect(power(p)).toBeGreaterThan(last)
       last = power(p)
     }
-    expect(power(1)).toBe(6.4) // clamped
+    expect(power(1)).toBe(7.2) // clamped
     expect(power(-0.1)).toBe(0)
   })
   it('pullFor inverts power() across the whole range', () => {
-    for (const p of [0, 0.25, 0.8, 1.5, 2.5, 4, 5.5, 6.4]) expect(power(pullFor(p))).toBeCloseTo(p, 9)
+    for (const p of [0, 0.25, 0.8, 1.5, 2.5, 4, 5.5, 6.4, 7.2]) expect(power(pullFor(p))).toBeCloseTo(p, 9)
     expect(pullFor(20)).toBe(PULL_MAX)
   })
   it('aimToShot: power from the pull length only (not its speed), unit direction, elevation as given', () => {
@@ -77,9 +79,9 @@ describe('power curve', () => {
 })
 
 describe('spin disc', () => {
-  it('clamps a point outside the disc (radius 0.6) onto its rim, keeps points inside; the safe zone is 0.54', () => {
+  it('clamps a point outside the disc (radius 0.6) onto its rim, keeps points inside; the safe zone is 0.50', () => {
     expect(SPIN_MAX).toBe(0.6)
-    expect(SPIN_SAFE_MAX).toBe(0.54)
+    expect(SPIN_SAFE_MAX).toBe(0.50)
     const c = clampSpin(1, 1)
     expect(Math.hypot(c.a, c.b)).toBeCloseTo(0.6, 12)
     expect(c.a).toBeCloseTo(c.b, 12)

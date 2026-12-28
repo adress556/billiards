@@ -34,7 +34,7 @@ export const CUE = {
  * Cue tip speed at full pull and the computer's power reference (m/s). The simulation still accepts legacy
  * strokes up to 8 m/s (see the `power` clamp in `strikeCue`).
  */
-export const POWER_MAX = 6.4
+export const POWER_MAX = 7.2
 /**
  * Scale applied to the cue ball's angular velocity after a stroke (spin calibration): the spin response is about
  * 29 % softer than the raw impulse (× 0.71), while the linear cue-ball speed is unchanged. Applied to everything
@@ -57,8 +57,8 @@ const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x
 
 /** Knots of the miscue probability curve: [norm, chance at full power]. Monotone non-decreasing. */
 const MIS_CURVE: readonly (readonly [number, number])[] = [
-  [0.48, 0],
-  [0.50, 0.01],
+  [0.50, 0],
+  [0.52, 0.02],
   [0.54, 0.08],
   [0.57, 0.25],
   [0.60, 0.60],
@@ -67,9 +67,9 @@ const MIS_CURVE: readonly (readonly [number, number])[] = [
 
 /**
  * Chance of a miscue for a tip offset of norm `√(a² + b²)` (in R) and tip speed `power` (m/s). Pure and
- * monotone non-decreasing in both: no risk up to 0.48; 1 % at 0.50, 8 % at 0.54, 25 % at 0.57, 60 % at the
- * 0.60 rim (at full power). The power factor runs from 0.5 (no power) to 1.0 (full `POWER_MAX`), so a soft
- * stroke is less likely to miscue at the same offset.
+ * monotone non-decreasing in both: no risk up to the safe radius 0.50; 2 % at 0.52, 8 % at 0.54, 25 % at 0.57,
+ * 60 % at the 0.60 rim (at full power). The power factor runs from 0.5 (no power) to 1.0 (full `POWER_MAX`), so
+ * a soft stroke is less likely to miscue at the same offset.
  */
 export function miscueChance(norm: number, power: number): number {
   const n = Number.isFinite(norm) ? Math.max(0, norm) : 0

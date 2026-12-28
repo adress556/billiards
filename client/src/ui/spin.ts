@@ -1,10 +1,11 @@
 import { num, onLang, t, tf } from '../i18n.ts'
 import { ELEV_MAX_DEG, elevStep, elevView, SPIN_SAFE_MAX } from '../input/aim.ts'
+import { spinDotPercent, spinFromPointer } from './spin-geometry.ts'
 
 /**
  * The spin disc and the elevation slider (bottom right). The disc is the cue ball seen from behind: a tap or a drag
- * sets the tip position (a right, b up), clamped onto the dashed ring of radius 0.6; with focus the arrow keys move
- * it and Enter centres it. The slider sets the cue elevation in degrees (0–71°, ELEV_MAX_DEG); it cannot go below the current
+ * sets the tip position (a right, b up): the disc radius is SPIN_MAX (0.6), so the rim is 0.6 and the safe circle
+ * (SPIN_SAFE_MAX = 0.50) is drawn inside; with focus the arrow keys move it and Enter centres it. The slider sets the cue elevation in degrees (0–71°, ELEV_MAX_DEG); it cannot go below the current
  * minimum (the cue has to clear a rail or a ball), and when that minimum lifts the cue the slider shows it. The thumb
  * and the label always show the elevation the stroke uses; the wish is kept by the session and comes back when the
  * minimum falls again. The ↺ button (top left of the panel) resets the spin and the elevation. Once a controller was
@@ -52,7 +53,6 @@ export function createSpinUi(root: HTMLElement, d: SpinDeps): { update(visible: 
   disc.style.setProperty('--safe', `${(SPIN_SAFE_MAX / d.spinMax) * 100}%`)
   const ring = document.createElement('span')
   ring.className = 'spin-ring'
-  ring.style.setProperty('--r', `${d.spinMax * 100}%`)
   const risk = document.createElement('span')
   risk.className = 'spin-risk'
   const safe = document.createElement('span')
@@ -92,11 +92,12 @@ export function createSpinUi(root: HTMLElement, d: SpinDeps): { update(visible: 
   power.setAttribute('aria-live', 'off')
   root.append(disc, elevBox, reset, power)
 
-  // the disc: pointer sets the tip position (ball radius = the disc radius)
+  // the disc: the disc radius stands for SPIN_MAX (0.6); the pointer offset maps linearly and clamps onto the rim
   const setFrom = (e: PointerEvent) => {
     const r = disc.getBoundingClientRect()
     const rad = r.width / 2
-    d.setSpin((e.clientX - (r.left + rad)) / rad, -(e.clientY - (r.top + rad)) / rad)
+    const { a, b } = spinFromPointer(e.clientX - (r.left + rad), e.clientY - (r.top + rad), rad, d.spinMax)
+    d.setSpin(a, b)
   }
   let dragging: number | null = null
   disc.addEventListener('pointerdown', (e) => {
@@ -160,8 +161,9 @@ export function createSpinUi(root: HTMLElement, d: SpinDeps): { update(visible: 
     const key = `${s.a.toFixed(3)}|${s.b.toFixed(3)}|${e}|${min}|${raised}|${pw}`
     if (key === last) return
     last = key
-    dot.style.left = `${50 + s.a * 50}%`
-    dot.style.top = `${50 - s.b * 50}%`
+    const at = spinDotPercent(s.a, s.b, d.spinMax)
+    dot.style.left = `${at.left}%`
+    dot.style.top = `${at.top}%`
     const text = spinText(s.a, s.b)
     disc.setAttribute('aria-label', `${text}. ${t('spin.help')}. ${zoneText()}`)
     // the thumb is the elevation the stroke uses, like the label (the old one stayed lifted while focused: debug only)

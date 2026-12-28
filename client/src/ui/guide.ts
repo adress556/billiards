@@ -64,7 +64,7 @@ const de: GuideSection[] = [
           'Steuerkreuz ↑ ↓: Zoom. In Menüs wählt das Steuerkreuz, {a} bestätigt, {b} geht zurück.',
         ],
       },
-      { p: 'Ball in Hand heißt: Du darfst den Spielball selbst hinlegen. Zieh ihn an seinen Platz oder tipp dorthin; ein roter Ring zeigt, dass er dort nicht liegen darf. Bis zum Stoß kannst du ihn noch einmal umsetzen (lang drücken und ziehen, oder der Knopf „Ball neu setzen“).' },
+      { p: 'Ball in Hand heißt: Du darfst den Spielball selbst hinlegen. Zieh ihn an seinen Platz oder tipp dorthin; ein roter Ring zeigt, dass er dort nicht liegen darf. Am Touchscreen verschiebst du ihn zuerst und tippst dann auf „Bestätigen“. Bis zum Stoß kannst du ihn noch einmal umsetzen (lang drücken und ziehen, oder der Knopf „Ball neu setzen“).' },
     ],
   },
   {
@@ -224,7 +224,7 @@ const en: GuideSection[] = [
           'D-pad ↑ ↓: zoom. In menus the D-pad chooses, {a} confirms, {b} goes back.',
         ],
       },
-      { p: 'Ball in hand means you may place the cue ball yourself. Drag it to its spot or tap there; a red ring shows it may not lie there. Until you strike you can move it again (press and hold, then drag, or the “Move cue ball” button).' },
+      { p: 'Ball in hand means you may place the cue ball yourself. Drag it to its spot or tap there; a red ring shows it may not lie there. On a touch screen, drag it into place first and then tap “Confirm”. Until you strike you can move it again (press and hold, then drag, or the “Move cue ball” button).' },
     ],
   },
   {
@@ -384,7 +384,7 @@ const zh: GuideSection[] = [
           '方向键 ↑ ↓：缩放。菜单里方向键选择，{a} 确认，{b} 返回。',
         ],
       },
-      { p: '自由球（任意摆放）指你可以自己摆放白球。拖动白球或轻点目标位置；红圈表示该处不能摆放。出杆前可以再挪动（长按后拖动，或按“重新摆放白球”按钮）。' },
+      { p: '自由球（任意摆放）指你可以自己摆放白球。拖动白球或轻点目标位置；红圈表示该处不能摆放。手机触屏上先拖到位置，再点“确定”。出杆前可以再挪动（长按后拖动，或按“重新摆放白球”按钮）。' },
     ],
   },
   {

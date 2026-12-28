@@ -13,7 +13,7 @@ import type { PadVendor } from '../input/pad-nav.ts'
 import { controlsHelp, displayName, pauseMenu, startMenu, type MenuChoice, type Mode } from '../ui/menu.ts'
 import { cleanName, saveSettings, settingsPanel, type Settings } from '../ui/settings.ts'
 import { createTableUi, promptFor } from '../ui/table-ui.ts'
-import { boardAfterAim, boardMode, boardToggleLabelKey, initialBoardOpen, toggleBoard } from '../ui/scoreboard-state.ts'
+import { boardMode, boardOnTurnChange, boardToggleLabelKey, initialBoardOpen, toggleBoard } from '../ui/scoreboard-state.ts'
 import type { Session } from './session.ts'
 import type { AiLevel } from '../../../shared/ai/index.ts'
 import { guideDialog } from '../ui/guide.ts'
@@ -96,21 +96,20 @@ export function createFlow(d: FlowDeps) {
   const scoreEl = document.getElementById('scoreboard')!
   const board = createScoreboard(scoreEl)
   const scoreToggle = document.getElementById('score-toggle') as HTMLButtonElement | null
-  const narrowMq = matchMedia('(max-width: 700px)')
-  const boardKind = boardMode(coarse, narrowMq.matches)
+  const boardKind = boardMode()
   let boardOpen = initialBoardOpen(boardKind)
   let boardShown = false
   /** Writes the collapse class, the toggle's visibility/text and its aria state; nothing changes unless needed. */
   function applyBoard(): void {
-    const collapsible = boardKind === 'collapsible'
-    scoreEl.classList.toggle('collapsed', collapsible && !boardOpen)
+    scoreEl.classList.toggle('collapsed', !boardOpen)
     if (!scoreToggle) return
-    const show = collapsible && boardShown && !d.hidden
+    // the toggle only exists while the board is collapsed; an open board shows no overlapping button
+    const show = !boardOpen && boardShown && !d.hidden
     if (scoreToggle.hidden === show) scoreToggle.hidden = !show
-    if (!show) return
     const expanded = String(boardOpen)
     if (scoreToggle.getAttribute('aria-expanded') !== expanded) scoreToggle.setAttribute('aria-expanded', expanded)
-    const label = `${t('score.label')} ${boardOpen ? '▴' : '▾'}`
+    if (!show) return
+    const label = `${t('score.label')} ▾`
     if (scoreToggle.textContent !== label) scoreToggle.textContent = label
     const tip = t(boardToggleLabelKey(boardOpen))
     if (scoreToggle.getAttribute('aria-label') !== tip) scoreToggle.setAttribute('aria-label', tip)
@@ -124,25 +123,47 @@ export function createFlow(d: FlowDeps) {
   scoreToggle?.addEventListener('click', (e) => {
     e.preventDefault()
     e.stopPropagation()
-    if (boardKind !== 'collapsible') return
     setBoardOpen(toggleBoard(boardOpen))
   })
-  // an open scoreboard on a phone collapses when tapped and never lets the tap fall through to the table
+  // clicking an open scoreboard collapses it; the tap never falls through to the table
   scoreEl.addEventListener('pointerdown', (e) => {
-    if (boardKind === 'collapsible' && boardOpen) e.stopPropagation()
+    if (boardOpen) e.stopPropagation()
   })
   scoreEl.addEventListener('click', (e) => {
-    if (boardKind !== 'collapsible' || !boardOpen) return
+    if (!boardOpen) return
     e.preventDefault()
     e.stopPropagation()
     setBoardOpen(false)
   })
-  // starting to aim, pulling or touching the cloth on a phone puts the scoreboard away
-  d.canvas.addEventListener('pointerdown', (e) => {
-    if (boardKind !== 'collapsible') return
-    if (e.pointerType !== 'mouse' || coarse) setBoardOpen(boardAfterAim(boardKind, boardOpen))
-  }, { capture: true, passive: true })
   applyBoard()
+  // ball in hand on a touch screen: the second step (place the previewed cue ball), bottom centre
+  const placeBox = document.getElementById('place-confirm') as HTMLElement | null
+  const placeHint = document.getElementById('place-hint') as HTMLElement | null
+  const placeBtn = document.getElementById('place-confirm-btn') as HTMLButtonElement | null
+  let placeShown = false
+  function applyPlace(show: boolean, enabled: boolean): void {
+    if (!placeBox || !placeBtn) return
+    if (placeShown !== show) {
+      placeShown = show
+      placeBox.hidden = !show
+    }
+    if (placeBtn.disabled === enabled) placeBtn.disabled = !enabled
+    if (!show) return
+    const label = t('place.confirm')
+    if (placeBtn.textContent !== label) placeBtn.textContent = label
+    if (placeHint) {
+      const hint = t('place.hint')
+      if (placeHint.textContent !== hint) placeHint.textContent = hint
+    }
+  }
+  // the button never lets a press or a click fall through to the table
+  placeBox?.addEventListener('pointerdown', (e) => e.stopPropagation())
+  placeBtn?.addEventListener('pointerdown', (e) => e.stopPropagation())
+  placeBtn?.addEventListener('click', (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (!placeBtn.disabled) d.session().confirmPlace()
+  })
   const tableUi = createTableUi(
     { prompt: document.getElementById('prompt')!, spots: document.getElementById('pocket-spots')! },
     { call: (p) => d.session().call(p), nominate: (id) => d.session().nominate(id) },
@@ -328,6 +349,7 @@ export function createFlow(d: FlowDeps) {
         boardShown = false
         board.render(null)
         applyBoard()
+        applyPlace(false, false)
         tableUi.render(null)
         return
       }
@@ -342,7 +364,13 @@ export function createFlow(d: FlowDeps) {
       // announcements: who comes to the table, the game's end
       if (model) {
         const who = turnChange(lastModel, model)
-        if (who) announcer.say(tf('announce.turn', { name: who }))
+        if (who) {
+          // a new shooter / new shot: the scoreboard opens again and the current player flashes once
+          boardOpen = boardOnTurnChange(boardOpen)
+          applyBoard()
+          if (lastModel) board.flashActive()
+          announcer.say(tf('announce.turn', { name: who }))
+        }
         const groups = model.players.findIndex((p, i) => p.group && !lastModel?.players[i]?.group)
         if (lastModel && groups >= 0) announcer.say(tf('announce.groups', { name: model.players[groups]!.name, group: groupPl(model.players[groups]!.group!) }))
         if (model.over && !lastModel?.over) announcer.say(tf('announce.over', { name: model.over.name }))
@@ -427,6 +455,9 @@ export function createFlow(d: FlowDeps) {
       promptShown = !!prompt || !!nominate
       // while calling, the prompt goes to the bottom: the hotspots of the far pockets sit where it would be
       tableUi.render({ prompt, call, nominate, bottom: !!call })
+      // ball in hand on a touch screen: the confirm button (shown only in two-step mode, enabled with a valid spot)
+      const pc = !menu && !ai ? s.placeConfirm() : { show: false, enabled: false }
+      applyPlace(pc.show, pc.enabled)
     },
     canCheat: () => false,
     onAccountChange: () => undefined,

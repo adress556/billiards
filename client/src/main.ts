@@ -292,6 +292,7 @@ const stage = (): Stage => host.ts.levels.current
 function showBalls(b: BallSet, step: number): void {
   b.reduced = vw.reducedMotion.matches
   b.setReturn(host.session.returnList())
+  b.setTargets(host.session.targetBalls())
   b.update(host.session.snap, step)
 }
 showBalls(stage().balls, 0)

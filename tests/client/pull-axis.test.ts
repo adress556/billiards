@@ -6,12 +6,14 @@ import { PULL_FULL_FRACTION, PULL_FULL_MAX, PULL_FULL_MIN, pullAxisFor, pullFull
 const drag = (px: number, back = { x: 0, y: 1 }) => ({ x: back.x * px, y: back.y * px })
 
 describe('pull axis: fixed screen mapping', () => {
-  it('a full pull is short side × 0.38, clamped to 120–260 px', () => {
-    expect(PULL_FULL_FRACTION).toBe(0.38)
-    expect(pullFullPx(390, 844)).toBeCloseTo(390 * 0.38, 9) // portrait phone: 148.2 px
-    expect(pullFullPx(844, 390)).toBeCloseTo(390 * 0.38, 9) // landscape phone: same short side
-    expect(pullFullPx(280, 500)).toBe(PULL_FULL_MIN) // small phone clamps up to 120
-    expect(pullFullPx(1920, 1080)).toBe(PULL_FULL_MAX) // desktop clamps down to 260
+  it('a full pull is short side × 0.50, clamped to 160–340 px', () => {
+    expect(PULL_FULL_FRACTION).toBe(0.5)
+    expect(PULL_FULL_MIN).toBe(160)
+    expect(PULL_FULL_MAX).toBe(340)
+    expect(pullFullPx(390, 844)).toBeCloseTo(390 * 0.5, 9) // portrait phone: 195 px
+    expect(pullFullPx(844, 390)).toBeCloseTo(390 * 0.5, 9) // landscape phone: same short side
+    expect(pullFullPx(280, 500)).toBe(PULL_FULL_MIN) // small phone clamps up to 160
+    expect(pullFullPx(1920, 1080)).toBe(PULL_FULL_MAX) // desktop clamps down to 340
     expect(pullFullPx(NaN, 500)).toBe(PULL_FULL_MIN)
   })
   it('the same screen drag gives the same pull in every camera (mapping depends only on the view size)', () => {

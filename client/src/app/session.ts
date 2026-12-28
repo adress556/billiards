@@ -1,6 +1,6 @@
 import { Vector3, type PerspectiveCamera } from 'three'
 import type { SimEvent, Table, Vec2 } from '../../../shared/sim/index.ts'
-import { gameHash, needsCall, needsNomination, rollMiscue, type EightRules, type Game, type GameKind, type PlayInput, type PlayResult, type Player, type PotEntry } from '../../../shared/game/index.ts'
+import { gameHash, legalTargetBalls, needsCall, needsNomination, rollMiscue, type EightRules, type Game, type GameKind, type PlayInput, type PlayResult, type Player, type PotEntry } from '../../../shared/game/index.ts'
 import type { AiLevel } from '../../../shared/ai/index.ts'
 import { AiTurn, MIN_THINK, type AiAction, type AiThinker } from '../game/ai-turn.ts'
 import { firstContact, guideLines, type Contact } from '../aim/predict.ts'
@@ -10,6 +10,7 @@ import type { GuideData } from '../render/guides.ts'
 import { ShotController, type LastShot, type ShotPhase, type ShotRunner } from '../game/controller.ts'
 import { PlayClock, Replay } from '../game/replay.ts'
 import { freeSpot, placeOk, pocketOrder, type Zone } from '../game/placement.ts'
+import { confirmEnabled, placeRelease } from '../game/place-confirm.ts'
 import { TrainingController, type TrainRunner } from '../game/training.ts'
 import { returnOrder } from '../game/return-order.ts'
 import { Aim, aimToShot, CANCEL_PULL, COMPUTER, defaultAim, ELEV_MAX, padPercent, padPullNext, PlayerAims, minElevation, PULL_MAX, PullGesture, REST_GAP, SPIN_MAX, tapGuard } from '../input/aim.ts'
@@ -149,6 +150,8 @@ type Ctl = ShotController | TrainingController
  * cue is drawn. `dispose` unbinds every input listener.
  */
 export function createSession(d: SessionDeps) {
+  /** Touch screen (phone / tablet): ball in hand is placed in two steps (drag a preview, then confirm). */
+  const coarsePointer = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
   const { canvas, camera, rig, table } = d
   const abort = new AbortController()
   const signal = abort.signal
@@ -582,7 +585,23 @@ export function createSession(d: SessionDeps) {
   }
 
   // --- placing by hand ------------------------------------------------------------------------------------------------
-  /** Puts the cue ball in hand at `p` (pointer or keys): previewed while valid, placed on release / Enter. */
+  /** Commits the cue ball in hand where it is previewed; false (with the usual note) if that spot is refused. */
+  function commitPlace(note = true): boolean {
+    const z = zone()
+    const at = preview?.from === 'place' && preview.ok ? preview.p : null
+    if (z && at && placeOk(shots.game.world, z, at) && shots.placeCue(at)) {
+      preview = null
+      refused = null
+      atRest(snap.t)
+      newAim()
+      changed()
+      return true
+    }
+    if (note) d.note('placeInvalid')
+    return false
+  }
+  /** Puts the cue ball in hand at `p` (pointer or keys): previewed while valid, placed on release / Enter. On a touch
+   * screen (coarse pointer) the release only keeps the preview; the confirm button commits it (`placeConfirm`). */
   function placeAt(p: Vec2 | null, stage: 'down' | 'move' | 'up' | 'cancel'): void {
     if (stage === 'up' || stage === 'cancel') dragRepick = false
     if (stage === 'cancel') {
@@ -601,16 +620,17 @@ export function createSession(d: SessionDeps) {
       } else refused = { p, until: Infinity }
     }
     if (stage === 'up') {
-      const at = p && placeOk(shots.game.world, z, p) ? p : null
-      if (at && shots.placeCue(at)) {
-        preview = null
-        refused = null
-        atRest(snap.t)
-        newAim()
-      } else {
+      const valid = !!p && placeOk(shots.game.world, z, p)
+      const rel = placeRelease(coarsePointer, valid)
+      if (rel === 'commit') {
+        if (!commitPlace()) {
+          if (p) refused = { p, until: clock + 1.5 }
+        }
+      } else if (rel === 'reject') {
         d.note('placeInvalid')
         if (p) refused = { p, until: clock + 1.5 }
       }
+      // 'preview' (touch screen): the ball stays where it was dragged; the confirm button places it
     }
     if (preview?.ok) aimChanged()
     else changed()
@@ -903,7 +923,9 @@ export function createSession(d: SessionDeps) {
   /** Places the cue ball where it waits (Enter / Space, the pad's A). */
   function placeHere(): void {
     if (!keyPlacing() || !preview) return
-    placeAt(preview.p, 'up')
+    // keys / pad place at once (never a second tap on the confirm button)
+    if (coarsePointer) commitPlace()
+    else placeAt(preview.p, 'up')
     needFresh = true // Space / A held on: not the start of a pull
   }
 
@@ -1061,6 +1083,20 @@ export function createSession(d: SessionDeps) {
     canAim,
     placing,
     /**
+     * Ball in hand on a touch screen: whether the confirm button is shown and whether the previewed spot is valid.
+     * `show` only while placing in two-step mode; `enabled` only with a valid preview the button would place.
+     */
+    placeConfirm: (): { show: boolean; enabled: boolean } => {
+      const placingNow = placing()
+      const valid = !!preview && preview.from === 'place' && preview.ok && !!zone()
+      return {
+        show: confirmEnabled({ twoStep: coarsePointer, placing: placingNow, previewValid: true, pointerGood: true }),
+        enabled: confirmEnabled({ twoStep: coarsePointer, placing: placingNow, previewValid: valid, pointerGood: valid }),
+      }
+    },
+    /** Commits the previewed cue ball (the confirm button); the two-step placement only. */
+    confirmPlace: (): boolean => (coarsePointer && placing() ? commitPlace() : false),
+    /**
      * A drag that picked the placed cue ball up again is on: the camera and its framing stay as they are until it is let
      * go (the place view would move the table under the finger).
      */
@@ -1082,6 +1118,15 @@ export function createSession(d: SessionDeps) {
       if (canAim()) return guide
       if (strike) return opponentStroke ? guide : null
       return aiOn() && cueUp() && aim.state.pull > 0 ? guide : null
+    },
+    /**
+     * 8-ball rules only: the object balls the shooter on turn may hit first (empty on the break/open table, in snooker,
+     * during a stroke/playback/replay, while the computer owns the turn and over a modal menu).
+     */
+    targetBalls: (): readonly number[] => {
+      if (!interactive || d.kind !== '8ball' || training || d.blocked()) return []
+      if (strike !== null || replay !== null || shots.playback !== null || phase() === 'running' || aiOn()) return []
+      return legalTargetBalls(shots.game)
     },
     trajectory,
     /** Current cue ball position on the cloth (for room-occluder sightline checks even while spectating). */
@@ -1274,7 +1319,11 @@ export function createSession(d: SessionDeps) {
       listeners.add(cb)
     },
     spinMax: SPIN_MAX,
-    read: () => ({ a: aim.state.a, b: aim.state.b, elev: aim.state.elev, wish: aim.wished, min: aim.min, power: d.padPower?.() ? padPercent(aim.padPull) : null }),
+    // the power percent shown above the spin panel: the pad's set power, else the live pull while a stroke is drawn back
+    read: () => {
+      const power = d.padPower?.() ? padPercent(aim.padPull) : aim.state.pull > 0 ? Math.round((aim.state.pull / PULL_MAX) * 100) : null
+      return { a: aim.state.a, b: aim.state.b, elev: aim.state.elev, wish: aim.wished, min: aim.min, power }
+    },
     debugState: () => (interactive ? { ...aim.state, min: aim.min, wish: aim.wished, owner: people.owner, padPull: aim.padPull, ...pullAxis(), cueVisible: cueView() !== null, striking: strike !== null } : null),
     /**
      * Moves the playback on by `dt` (capped frame step). Returns the step the balls moved by (0 while frozen) and

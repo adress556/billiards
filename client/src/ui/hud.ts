@@ -153,9 +153,10 @@ export function trayEl(kind: Game['kind'], tray: TrayBall[]): HTMLElement {
 }
 
 /** The scoreboard into `root`: rebuilt only when what it shows changed (it is fed every frame). */
-export function createScoreboard(root: HTMLElement): { render(m: HudModel | null): void; refresh(): void } {
+export function createScoreboard(root: HTMLElement): { render(m: HudModel | null): void; refresh(): void; flashActive(): void } {
   let last = ''
   let model: HudModel | null = null
+  let flashTimer: ReturnType<typeof setTimeout> | null = null
   function build(m: HudModel): void {
     root.replaceChildren()
     root.dataset.kind = m.kind
@@ -256,6 +257,19 @@ export function createScoreboard(root: HTMLElement): { render(m: HudModel | null
     refresh() {
       last = ''
       this.render(model)
+    },
+    /** Briefly highlights the player at the table (a turn change): a one-second glow on the active card. */
+    flashActive() {
+      const el = root.querySelector<HTMLElement>('.sb-player.active')
+      if (!el) return
+      el.classList.remove('turn-flash')
+      void el.offsetWidth
+      el.classList.add('turn-flash')
+      if (flashTimer !== null) clearTimeout(flashTimer)
+      flashTimer = setTimeout(() => {
+        el.classList.remove('turn-flash')
+        flashTimer = null
+      }, 1000)
     },
   }
 }

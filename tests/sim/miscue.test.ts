@@ -14,9 +14,9 @@ const lone = (): World => ({ table: pool, balls: [ball(0)] })
 const shot = (s: Partial<Shot>): Shot => ({ dir: { x: 1, y: 0 }, power: 4, a: 0, b: 0, elev: 0, ...s })
 
 describe('miscueChance: probability curve', () => {
-  it('is 0 up to the safe radius 0.48 and spans the documented points at full power', () => {
-    for (const n of [0, 0.2, 0.4, 0.48]) expect(miscueChance(n, POWER_MAX)).toBe(0)
-    expect(miscueChance(0.50, POWER_MAX)).toBeCloseTo(0.01, 12)
+  it('is 0 up to the safe radius 0.50 and spans the documented points at full power', () => {
+    for (const n of [0, 0.2, 0.4, 0.5]) expect(miscueChance(n, POWER_MAX)).toBe(0)
+    expect(miscueChance(0.52, POWER_MAX)).toBeCloseTo(0.02, 12)
     expect(miscueChance(0.54, POWER_MAX)).toBeCloseTo(0.08, 12)
     expect(miscueChance(0.57, POWER_MAX)).toBeCloseTo(0.25, 12)
     const edge = miscueChance(0.60, POWER_MAX)
@@ -44,6 +44,7 @@ describe('miscueChance: probability curve', () => {
     expect(miscueChance(0.54, 100)).toBeCloseTo(0.08, 12)
   })
   it('no miscue below the risk radius even with the lowest roll; a roll under the chance miscues above it', () => {
+    expect(strikeCue(lone(), shot({ a: 0.50, b: 0, miscueRoll: 0, power: POWER_MAX })).miscue).toBe(false)
     expect(strikeCue(lone(), shot({ a: 0.48, b: 0, miscueRoll: 0, power: POWER_MAX })).miscue).toBe(false)
     expect(strikeCue(lone(), shot({ a: 0.3, b: 0.3, miscueRoll: 0, power: POWER_MAX })).miscue).toBe(false) // norm ≈ 0.424
     // 0.54 at full power: 8 % chance → roll 0.01 miscues, roll 0.5 does not
@@ -73,10 +74,10 @@ describe('miscueChance: deterministic roll and simulation', () => {
       expect(first.miscue).toBe(first.roll < miscueChance(Math.hypot(a, b), 5))
     }
   })
-  it('zero risk at the centre and inside 0.48, high risk at the 0.60 edge (statistical)', () => {
+  it('zero risk at the centre and inside 0.50, high risk at the 0.60 edge (statistical)', () => {
     let safe = 0
     for (let i = 0; i < 200; i++) if (rollMiscue(3, i, 0, 0.3, 0.3, POWER_MAX).miscue) safe++
-    expect(safe).toBe(0) // norm ≈ 0.424 < 0.48
+    expect(safe).toBe(0) // norm ≈ 0.424 < 0.50
     let edge = 0
     for (let i = 0; i < 2000; i++) if (rollMiscue(3, i, 0, 0.6, 0, POWER_MAX).miscue) edge++
     expect(edge / 2000).toBeGreaterThan(0.5)
@@ -132,10 +133,10 @@ describe('spin calibration', () => {
       return w.balls[0]!.w.y
     }
     const low = spinAt(0.25)
-    const mid = spinAt(0.5)
+    const mid = spinAt(0.45)
     expect(low).toBeGreaterThan(0)
     expect(mid).toBeGreaterThan(low)
-    const safeEdge = spinAt(0.54)
+    const safeEdge = spinAt(0.50)
     expect(Math.abs(safeEdge)).toBeGreaterThan(Math.abs(mid))
   })
 })

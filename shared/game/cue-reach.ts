@@ -12,7 +12,7 @@ export const PULL_MAX = 0.35
 /** Radius of the spin disc (tip offset in ball radii; the simulation clamps |a|, |b| to it too). */
 export const SPIN_MAX = 0.6
 /** Radius of the spin disc's safe zone: inside it a miscue has no chance (risk starts above it). */
-export const SPIN_SAFE_MAX = 0.54
+export const SPIN_SAFE_MAX = 0.50
 /**
  * Highest elevation the controls offer (degrees). Deviation from the brief's 80° (ruling, fix round 1): the simulation
  * clamps the sine at 0.95 ≈ 71.8°, so anything above would show an angle that is not the one struck.

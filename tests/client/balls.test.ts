@@ -532,8 +532,9 @@ describe('BallSet', () => {
       n.set(o, 0)
       ;(o as THREE.EventDispatcher<{ dispose: object }>).addEventListener('dispose', () => n.set(o, n.get(o)! + 1))
     }
-    // 16 balls: shared sphere geometry, 16 materials, 15 numbered textures; plus the shadow quad and its material
-    expect(seen.size).toBe(1 + 16 + 15 + 2)
+    // 16 balls: shared sphere geometry, 16 materials, 15 numbered textures; plus the shadow quad and its material,
+    // and the legal-target halo (one ring geometry + one material, shared by the instanced halos)
+    expect(seen.size).toBe(1 + 16 + 15 + 2 + 2)
     set.dispose()
     for (const [o, k] of n) expect(k, (o as { type?: string }).type).toBe(1)
   })

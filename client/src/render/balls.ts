@@ -724,6 +724,11 @@ export class BallSet {
   private readonly order: number[] = []
   private readonly geometry: THREE.SphereGeometry
   private readonly shadows: THREE.InstancedMesh
+  /** Target-ball hint: a soft gold ring on the cloth around each legal target ball (pulses unless reduced motion). */
+  private readonly targetHalo: THREE.InstancedMesh
+  private readonly targetMat: THREE.MeshBasicMaterial
+  private targets: readonly number[] = []
+  private targetTime = 0
   private readonly fade: THREE.InstancedBufferAttribute
   private readonly holes = new Map<number, Vec2[]>()
   /**
@@ -822,6 +827,22 @@ export class BallSet {
     this.shadows.renderOrder = 1
     for (let i = 0; i < n; i++) this.shadows.setMatrixAt(i, this.m.makeScale(0, 0, 0))
     this.group.add(this.shadows)
+    // legal target balls: a soft gold ring just above the cloth under each ball, below the guides (renderOrder 4)
+    const halo = new THREE.RingGeometry(R * 1.18, R * 1.68, 36).rotateX(-Math.PI / 2)
+    this.targetMat = new THREE.MeshBasicMaterial({
+      color: 0xffcf70,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    })
+    this.targetHalo = new THREE.InstancedMesh(halo, this.targetMat, n)
+    this.targetHalo.name = 'ball-target-halos'
+    this.targetHalo.frustumCulled = false
+    this.targetHalo.renderOrder = 2
+    this.targetHalo.count = 0
+    this.group.add(this.targetHalo)
     if (schedule && this.pending.length) schedule(() => this.paintNext())
   }
 
@@ -849,6 +870,11 @@ export class BallSet {
   /** Number of numbered balls still showing their placeholder. */
   get unpainted(): number {
     return this.pending.length
+  }
+
+  /** The balls to mark as legal targets now (ids; empty: no ring). Copied; fed every frame. */
+  setTargets(ids: readonly number[]): void {
+    this.targets = ids.length ? [...ids] : []
   }
 
   /** The mesh of ball `id` (tests and debugging). */
@@ -1010,6 +1036,29 @@ export class BallSet {
     }
     this.fade.needsUpdate = true
     this.shadows.instanceMatrix.needsUpdate = true
+    this.updateTargets(dt)
+  }
+
+  /** Places the target halos under the target balls still on the table (hidden while a ball drops or flies). */
+  private updateTargets(dt: number): void {
+    if (this.targets.length === 0) {
+      this.targetHalo.count = 0
+      return
+    }
+    this.targetTime += dt
+    const wave = this.reduced ? 0.75 : 0.5 + 0.5 * Math.sin(this.targetTime * 4.2)
+    this.targetMat.opacity = 0.42 + 0.48 * wave
+    const scale = this.reduced ? 1 : 1 + 0.05 * Math.sin(this.targetTime * 4.2)
+    let n = 0
+    for (const id of this.targets) {
+      const st = this.states.get(id)
+      if (!st || st.phase !== 'table' || !st.mesh.visible || this.potted[id]) continue
+      const p = st.mesh.position
+      this.m.makeScale(scale, 1, scale).setPosition(p.x, 0.0009, p.z)
+      this.targetHalo.setMatrixAt(n++, this.m)
+    }
+    this.targetHalo.count = n
+    if (n > 0) this.targetHalo.instanceMatrix.needsUpdate = true
   }
 
   private updateBall(st: State, b: BallSnap, t: number, dt: number): void {
@@ -1424,5 +1473,8 @@ export class BallSet {
     this.shadows.geometry.dispose()
     ;(this.shadows.material as THREE.Material).dispose()
     this.shadows.dispose()
+    this.targetHalo.geometry.dispose()
+    this.targetMat.dispose()
+    this.targetHalo.dispose()
   }
 }
