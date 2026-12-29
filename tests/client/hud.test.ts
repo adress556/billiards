@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { newGame, type Game } from '../../shared/game/index.ts'
 import { breakNote, groupPl, hudModel, playerNames, traysOf, turnChange } from '../../client/src/ui/hud.ts'
+import { camMenuItems } from '../../client/src/app/hud.ts'
 import type { EightState, Verdict } from '../../shared/game/index.ts'
-import { setLang, tf } from '../../client/src/i18n.ts'
+import { setLang, t, tf } from '../../client/src/i18n.ts'
 
 const ball = (g: Game, id: number) => g.world.balls.find((b) => b.id === id)!
 const names: [string, string] = ['Ada', 'Bo']
@@ -41,10 +42,10 @@ describe('hud model', () => {
     expect(m.players[0].tray).toEqual([{ id: 12, on: true }])
     expect(m.players[1].tray).toEqual([])
   })
-  it('snooker: scores, break, points remaining, ball on and free ball', () => {
+  it('snooker: scores, break, points left, reds left, lead, over-… state, ball on and free ball', () => {
     const g = newGame('snooker', 2, 1)
     let m = hudModel({ mode: 'match', game: g, names })
-    expect(m.snooker).toEqual({ breakPoints: 0, remaining: 147, on: 'red', freeBall: false })
+    expect(m.snooker).toEqual({ breakPoints: 0, remaining: 147, redsLeft: 15, on: 'red', freeBall: false, diff: 0, leader: null, overcooked: false })
     expect(m.players.map((p) => p.score)).toEqual([0, 0])
     expect(m.players[1].active).toBe(true)
     expect(m.ballInHand).toBe('d')
@@ -52,11 +53,30 @@ describe('hud model', () => {
     ball(g, 2).potted = true
     g.rules = { ...g.rules, scores: [12, 9], breakPoints: 5, on: 'colour', ballInHand: 'none' } as Game['rules']
     m = hudModel({ mode: 'match', game: g, names })
-    // 13 reds × 8 + 27 + 7 for the colour now on
-    expect(m.snooker).toEqual({ breakPoints: 5, remaining: 13 * 8 + 27 + 7, on: 'colour', freeBall: false })
+    // 13 reds × 8 + 27 + 7 for the colour now on; the reds left are read live from the world
+    expect(m.snooker).toEqual({ breakPoints: 5, remaining: 13 * 8 + 27 + 7, redsLeft: 13, on: 'colour', freeBall: false, diff: 3, leader: 0, overcooked: false })
     expect(m.players.map((p) => p.score)).toEqual([12, 9])
     g.rules = { ...g.rules, on: 19, freeBall: true } as Game['rules']
-    expect(hudModel({ mode: 'match', game: g, names }).snooker).toMatchObject({ on: 19, freeBall: true })
+    expect(hudModel({ mode: 'match', game: g, names }).snooker).toMatchObject({ on: 19, freeBall: true, redsLeft: 13 })
+  })
+  it('snooker: overcooked when the lead is larger than the points left, with the leader on the right side', () => {
+    const g = newGame('snooker', 2, 1)
+    g.rules = { ...g.rules, scores: [160, 0], ballInHand: 'none' } as Game['rules']
+    let s = hudModel({ mode: 'match', game: g, names }).snooker!
+    expect(s.remaining).toBe(147)
+    expect(s).toMatchObject({ diff: 160, leader: 0, overcooked: true })
+    g.rules = { ...g.rules, scores: [0, 150] } as Game['rules']
+    s = hudModel({ mode: 'match', game: g, names }).snooker!
+    expect(s).toMatchObject({ diff: 150, leader: 1, overcooked: true })
+    g.rules = { ...g.rules, scores: [100, 0] } as Game['rules']
+    s = hudModel({ mode: 'match', game: g, names }).snooker!
+    expect(s).toMatchObject({ diff: 100, leader: 0, overcooked: false })
+    g.rules = { ...g.rules, scores: [147, 0] } as Game['rules']
+    expect(hudModel({ mode: 'match', game: g, names }).snooker).toMatchObject({ diff: 147, leader: 0, overcooked: false })
+    g.rules = { ...g.rules, scores: [148, 0] } as Game['rules']
+    expect(hudModel({ mode: 'match', game: g, names }).snooker).toMatchObject({ diff: 148, leader: 0, overcooked: true })
+    g.rules = { ...g.rules, scores: [50, 50] } as Game['rules']
+    expect(hudModel({ mode: 'match', game: g, names }).snooker).toMatchObject({ diff: 0, leader: null, overcooked: false })
   })
   it('game over: the winner with his name', () => {
     const g = newGame('8ball', 1, 0)
@@ -89,6 +109,26 @@ describe('hud model', () => {
     const g = newGame('8ball', 1, 0)
     g.rules = { ...g.rules, phase: 'over', winner: 1 } as Game['rules']
     expect(hudModel({ mode: 'match', game: g, names: playerNames(names, { player: 1, level: 1 }) }).over).toEqual({ winner: 1, name: 'AI (Medium)' })
+    setLang('de')
+  })
+})
+
+describe('camera menu (P6)', () => {
+  it('lists every camera mode in the cycling order, each with its i18n key, only the current one checked', () => {
+    const items = camMenuItems('aim')
+    expect(items.map((i) => i.mode)).toEqual(['aim', 'top', 'tv', 'side', 'far', 'corner', 'end'])
+    expect(items.map((i) => i.key)).toEqual(['cam.aim', 'cam.top', 'cam.tv', 'cam.side', 'cam.far', 'cam.corner', 'cam.end'])
+    expect(items.filter((i) => i.checked).map((i) => i.mode)).toEqual(['aim'])
+    for (const m of ['aim', 'top', 'tv', 'side', 'far', 'corner', 'end'] as const) {
+      const list = camMenuItems(m)
+      expect(list).toHaveLength(7)
+      expect(list.filter((i) => i.checked).map((i) => i.mode)).toEqual([m])
+    }
+    setLang('zh')
+    for (const l of ['zh', 'de', 'en'] as const) {
+      setLang(l)
+      for (const i of items) expect(t(i.key).length).toBeGreaterThan(0)
+    }
     setLang('de')
   })
 })

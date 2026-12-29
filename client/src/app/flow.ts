@@ -13,7 +13,7 @@ import type { PadVendor } from '../input/pad-nav.ts'
 import { controlsHelp, displayName, pauseMenu, startMenu, type MenuChoice, type Mode } from '../ui/menu.ts'
 import { cleanName, saveSettings, settingsPanel, type Settings } from '../ui/settings.ts'
 import { createTableUi, promptFor } from '../ui/table-ui.ts'
-import { boardMode, boardOnTurnChange, boardToggleLabelKey, initialBoardOpen, toggleBoard } from '../ui/scoreboard-state.ts'
+import { boardMode, boardToggleLabelKey, initialBoardOpen, toggleBoard } from '../ui/scoreboard-state.ts'
 import type { Session } from './session.ts'
 import type { AiLevel } from '../../../shared/ai/index.ts'
 import { guideDialog } from '../ui/guide.ts'
@@ -327,6 +327,14 @@ export function createFlow(d: FlowDeps) {
     setGuides(g: Settings['guides']): void {
       setSettings({ ...settings, guides: g })
     },
+    /** Sound button: toggles the sound on or off (all effects and ambience), saved with the settings. */
+    toggleSound(): void {
+      setSettings({ ...settings, sound: !settings.sound })
+    },
+    /** Orientation button: remembers the chosen orientation (landscape or portrait) in the settings. */
+    setOrient(orient: Settings['orient']): void {
+      setSettings({ ...settings, orient })
+    },
     /**
      * Once per frame. While a stroke starts and runs (`busy`) nothing on the page changes: the controller already
      * holds the game after the stroke (the scoreboard would give the result away), and any layout change in those
@@ -365,10 +373,9 @@ export function createFlow(d: FlowDeps) {
       if (model) {
         const who = turnChange(lastModel, model)
         if (who) {
-          // a new shooter / new shot: the scoreboard opens again and the current player flashes once
-          boardOpen = boardOnTurnChange(boardOpen)
-          applyBoard()
-          if (lastModel) board.flashActive()
+          // a new shooter / new shot is announced; the board stays as the person left it (collapsed stays collapsed)
+          // and the turn flash only shows while the board is open
+          if (boardOpen && lastModel) board.flashActive()
           announcer.say(tf('announce.turn', { name: who }))
         }
         const groups = model.players.findIndex((p, i) => p.group && !lastModel?.players[i]?.group)

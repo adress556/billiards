@@ -16,7 +16,7 @@ const log = (s: string) => {
   if (process.env.AIBAL_LOG) appendFileSync(process.env.AIBAL_LOG, s + '\n')
 }
 
-const POT_SEEDS = Array.from({ length: 40 }, (_, k) => k + 1)
+const POT_SEEDS = Array.from({ length: 80 }, (_, k) => k + 1)
 
 /** Share of first strokes that pot legally (no foul, an object ball in a pocket), per level. */
 function potRates(): number[] {
@@ -37,11 +37,11 @@ function potRates(): number[] {
   })
 }
 
-describe('Balance: pot set (40 seeded positions, first stroke)', () => {
-  // P5c: the power ceiling moved from 6.4 to 7.2 (the AI's execution noise clamps at POWER_MAX): the fixed sample is
-  // now 0.325 / 0.325 / 0.575 / 0.850 (P5b: 0.300 / 0.325 / 0.575 / 0.850). Levels 0 and 1 tie on this 40-position
-  // sample (one position apart before, a single flip at the clamp); the ordering is kept non-decreasing and the two
-  // upper gaps stay ≥ 0.02, level 3 ≥ 0.85 and level 0 ≤ 0.65.
+describe('Balance: pot set (80 seeded positions, first stroke)', () => {
+  // P6: the spin effect multiplier changes the 40-position fixed sample from P5c's 0.325 / 0.325 / 0.575 / 0.850 to
+  // 0.350 / 0.300 / 0.625 / 0.850: level 1 slipped two positions below level 0 on that small sample while the strong
+  // levels gained (a noise-sized flip, no AI parameter was touched). The sample is therefore enlarged to 80 fixed
+  // seeds (same thresholds, same seeds 1…80) rather than relaxing any threshold: 0.2625 / 0.375 / 0.6375 / 0.875.
   it('rates are ordered (non-decreasing, upper gaps ≥ 0.02), level 3 ≥ 0.85, level 0 ≤ 0.65', () => {
     const rate = potRates()
     log(`POTSET rates ${rate.join(' ')}`)

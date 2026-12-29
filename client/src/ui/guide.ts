@@ -125,7 +125,7 @@ const de: GuideSection[] = [
         ul: [
           'Punkte: Rot 1, Gelb 2, Grün 3, Braun 4, Blau 5, Rosa 6, Schwarz 7.',
           'Immer im Wechsel: erst eine Rote, dann eine Farbe deiner Wahl, dann wieder eine Rote. Die Farbe kommt danach zurück auf ihren Punkt.',
-          'Die Farbe wählst du in der Leiste über dem Tisch. Wählst du keine, zählt die Farbe, die du zuerst triffst.',
+          'Eine Farbe musst du nicht mehr ansagen: Es zählt die Farbe, die du zuerst triffst.',
           'Sind alle Roten weg, kommen die Farben der Reihe nach: Gelb, Grün, Braun, Blau, Rosa, Schwarz. Jetzt bleiben sie im Loch.',
           'Du bleibst am Tisch, solange du richtig versenkst.',
         ],
@@ -285,7 +285,7 @@ const en: GuideSection[] = [
         ul: [
           'Points: red 1, yellow 2, green 3, brown 4, blue 5, pink 6, black 7.',
           'Always in turn: first a red, then a colour of your choice, then a red again. The colour goes back on its spot afterwards.',
-          'You choose the colour in the bar above the table. If you choose none, the colour you hit first counts.',
+          'There is nothing to nominate: the colour you hit first counts.',
           'Once all reds are gone, the colours come in order: yellow, green, brown, blue, pink, black. Now they stay down.',
           'You stay at the table as long as you pot correctly.',
         ],
@@ -445,7 +445,7 @@ const zh: GuideSection[] = [
         ul: [
           '分值：红球 1 分，黄球 2 分，绿球 3 分，棕球 4 分，蓝球 5 分，粉球 6 分，黑球 7 分。',
           '始终交替进行：先打一颗红球，再打一颗自选彩球，然后又是红球。彩球落袋后放回自己的置球点。',
-          '彩球在桌上方的条栏中选择。不选的话，以最先碰到的颜色为准。',
+          '斯诺克无需报彩球：第一颗碰到的彩球自动生效。',
           '红球打完后，彩球按顺序上场：黄、绿、棕、蓝、粉、黑。此时落袋的球不再摆回。',
           '只要正确落袋，就可以继续击球。',
         ],

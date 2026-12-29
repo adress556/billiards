@@ -12,9 +12,11 @@ describe('collapsible scoreboard state', () => {
     expect(toggleBoard(false)).toBe(true)
     expect(toggleBoard(true)).toBe(false)
   })
-  it('a turn change forces it open again, whether it was open or collapsed', () => {
-    expect(boardOnTurnChange(false)).toBe(true)
+  it('a turn change leaves it as the person left it: collapsed stays collapsed, open stays open', () => {
+    expect(boardOnTurnChange(false)).toBe(false)
     expect(boardOnTurnChange(true)).toBe(true)
+    // only a click on the toggle opens it again
+    expect(toggleBoard(boardOnTurnChange(false))).toBe(true)
   })
   it('the accessible label key follows the open state', () => {
     expect(boardToggleLabelKey(false)).toBe('score.show')

@@ -118,12 +118,12 @@ describe('AiTurn', () => {
     expect(frames[0]!.t).toBeGreaterThanOrEqual(MIN_THINK - 1e-9)
   })
 
-  it('a nomination comes before the aim', async () => {
+  it('a snooker colour on: aimed and struck without any nomination action (P6)', async () => {
     const g = game(1)
-    const move: AiMove = { kind: 'shot', input: { ...input, nominate: 18 }, sims: 5 }
+    const move: AiMove = { kind: 'shot', input, sims: 5 }
     const ai = new AiTurn({ player: 1, level: 2, runner: instant(move), minThink: MIN_THINK })
-    const frames = await run(ai, 4, () => ({ game: g, phase: 'nominate', blocked: false }))
-    expect(kinds(frames)).toEqual(['nominate', 'aim', 'strike'])
+    const frames = await run(ai, 4, () => ({ game: g, phase: 'aim', blocked: false }))
+    expect(kinds(frames)).toEqual(['aim', 'strike'])
   })
 
   it('blocked holds the sequence (no strike in 5 s of blocked updates), and it goes on after', async () => {

@@ -2,16 +2,34 @@ import type { GuideLevel } from '../params.ts'
 import { onLang, t, type Key } from '../i18n.ts'
 import { HintMemory, hintShown, renderControlBar, RepickMemory } from '../ui/hint.ts'
 import type { PadVendor } from '../input/pad-nav.ts'
-import type { CamMode } from '../render/camera.ts'
+import { CAM_MODES, type CamMode } from '../render/camera.ts'
 
 const CAM_KEY: Record<CamMode, Key> = { aim: 'cam.aim', top: 'cam.top', tv: 'cam.tv', side: 'cam.side', far: 'cam.far', corner: 'cam.corner', end: 'cam.end' }
 const GUIDE_KEY: Record<GuideLevel, Key> = { off: 'guides.off', line: 'guides.line', ghost: 'guides.ghost' }
+
+/** One row of the camera menu: every camera mode in its cycling order, named and checked for the current one. */
+export type CamMenuItem = { mode: CamMode; key: Key; checked: boolean }
+export function camMenuItems(current: CamMode): CamMenuItem[] {
+  return CAM_MODES.map((mode) => ({ mode, key: CAM_KEY[mode], checked: mode === current }))
+}
+
+export type SoundState = { on: boolean }
+export type OrientState = 'landscape' | 'portrait'
 
 export interface HudOptions {
   /** Hidden for the fixed screenshot views and with `&hud=0`. */
   hidden: boolean
   chosenCam: () => CamMode
-  cycleCam: () => void
+  /** The camera picked in the menu (not the cycling by key C / pad X). */
+  chooseCam: (m: CamMode) => void
+  /** Whether the sound is on (sound button state and aria). */
+  sound?: () => boolean
+  /** The sound button: toggles the sound setting (persisted in the settings). */
+  toggleSound?: () => void
+  /** Current screen orientation on touch devices; undefined on desktop hides the orientation button. */
+  orientation?: () => OrientState | null
+  /** The orientation button: requests the other orientation and saves the preference. */
+  toggleOrientation?: () => void
   guideLevel: () => GuideLevel
   menu: () => void
   undo: () => void
@@ -52,6 +70,9 @@ export function createHud(o: HudOptions) {
   const box = document.getElementById('hud')!
   const menuBtn = document.getElementById('menu-btn') as HTMLButtonElement
   const camBtn = document.getElementById('cam-btn') as HTMLButtonElement
+  const camMenu = document.getElementById('cam-menu')
+  const soundBtn = document.getElementById('sound-btn') as HTMLButtonElement | null
+  const orientBtn = document.getElementById('orient-btn') as HTMLButtonElement | null
   const actions = document.getElementById('actions')!
   const undoBtn = document.getElementById('undo-btn') as HTMLButtonElement
   const rerackBtn = document.getElementById('rerack-btn') as HTMLButtonElement
@@ -69,7 +90,19 @@ export function createHud(o: HudOptions) {
   const repickMemory = new RepickMemory(localStore())
   let repickOn = false
   menuBtn.addEventListener('click', o.menu)
-  camBtn.addEventListener('click', o.cycleCam)
+  camBtn.setAttribute('aria-haspopup', 'menu')
+  camBtn.setAttribute('aria-expanded', 'false')
+  if (camMenu) camBtn.setAttribute('aria-controls', camMenu.id)
+  soundBtn?.addEventListener('click', (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    o.toggleSound?.()
+  })
+  orientBtn?.addEventListener('click', (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    o.toggleOrientation?.()
+  })
   undoBtn.addEventListener('click', o.undo)
   rerackBtn.addEventListener('click', o.rerack)
   replaceBtn.addEventListener('click', o.replace)
@@ -91,6 +124,72 @@ export function createHud(o: HudOptions) {
   // a camera or guide change during a stroke (keys C / G) only marks the texts dirty; `frame` writes them once the stroke
   // is over (a text rewrite mid-stroke was exactly the 70–110 ms stutter of task 6)
   let dirty = false
+  // the camera menu: a popup under the camera button, listing every mode; a pick chooses it and closes
+  const camItems = new Map<CamMode, HTMLButtonElement>()
+  let camMenuOpen = false
+  function setCamMenu(open: boolean): void {
+    if (!camMenu || camMenuOpen === open) return
+    camMenuOpen = open
+    camMenu.hidden = !open
+    attr(camBtn, 'aria-expanded', String(open))
+    if (camBtn.classList.contains('open') !== open) camBtn.classList.toggle('open', open)
+  }
+  if (camMenu) {
+    camMenu.setAttribute('role', 'menu')
+    for (const it of camMenuItems(o.chosenCam())) {
+      const item = document.createElement('button')
+      item.type = 'button'
+      item.className = 'cam-item'
+      item.setAttribute('role', 'menuitemradio')
+      item.setAttribute('aria-checked', String(it.checked))
+      item.dataset.cam = it.mode
+      const check = document.createElement('span')
+      check.className = 'cam-check'
+      check.setAttribute('aria-hidden', 'true')
+      const label = document.createElement('span')
+      label.className = 'cam-item-label'
+      label.textContent = t(it.key)
+      item.append(check, label)
+      item.addEventListener('click', (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        setCamMenu(false)
+        o.chooseCam(it.mode)
+      })
+      camItems.set(it.mode, item)
+      camMenu.append(item)
+    }
+    // a press inside the menu never reaches the table (or the canvas handlers behind it)
+    camMenu.addEventListener('pointerdown', (e) => e.stopPropagation())
+    camMenu.addEventListener('click', (e) => e.stopPropagation())
+  }
+  camBtn.addEventListener('click', (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (camMenu) setCamMenu(!camMenuOpen)
+    else o.chooseCam(CAM_MODES[(CAM_MODES.indexOf(o.chosenCam()) + 1) % CAM_MODES.length]!)
+  })
+  // outside press (not the button, not the menu) or Escape closes the menu; Escape does not also open the pause menu
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!camMenuOpen) return
+      const tgt = e.target as Node | null
+      if (tgt && (camBtn.contains(tgt) || camMenu?.contains(tgt))) return
+      setCamMenu(false)
+    },
+    true,
+  )
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (!camMenuOpen || e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      setCamMenu(false)
+    },
+    true,
+  )
   // the pad the hint names ('' = none connected): rewritten at rest only, when it changes
   let padKey: PadVendor | '' = ''
   let lastBarKey = ''
@@ -117,6 +216,38 @@ export function createHud(o: HudOptions) {
     }
     attr(camBtn, 'aria-label', label)
     attr(camBtn, 'title', t('hud.cameraKey'))
+    if (camMenu) {
+      attr(camMenu, 'aria-label', t('hud.cameraMenu'))
+      for (const it of camMenuItems(o.chosenCam())) {
+        const item = camItems.get(it.mode)
+        if (!item) continue
+        attr(item, 'aria-checked', String(it.checked))
+        if (item.classList.contains('chosen') !== it.checked) item.classList.toggle('chosen', it.checked)
+        text(item.querySelector('.cam-item-label')!, t(it.key))
+      }
+    }
+    if (soundBtn) {
+      const on = o.sound?.() ?? true
+      const sLabel = t(on ? 'hud.soundOn' : 'hud.soundOff')
+      text(soundBtn.querySelector('.label')!, sLabel)
+      attr(soundBtn, 'aria-label', sLabel)
+      attr(soundBtn, 'title', t('hud.sound'))
+      attr(soundBtn, 'aria-pressed', String(on))
+    }
+    if (orientBtn) {
+      const cur = o.orientation?.() ?? null
+      if (!cur) orientBtn.hidden = true
+      else {
+        orientBtn.hidden = false
+        const target: OrientState = cur === 'landscape' ? 'portrait' : 'landscape'
+        const curLabel = t(cur === 'landscape' ? 'hud.landscape' : 'hud.portrait')
+        const actLabel = t(target === 'landscape' ? 'hud.toLandscape' : 'hud.toPortrait')
+        text(orientBtn.querySelector('.label')!, curLabel)
+        attr(orientBtn, 'aria-label', `${t('hud.orient')}: ${curLabel} – ${actLabel}`)
+        attr(orientBtn, 'title', actLabel)
+        attr(orientBtn, 'data-orient', cur)
+      }
+    }
     text(menuBtn.querySelector('.label')!, t('hud.menu'))
     attr(menuBtn, 'aria-label', t('hud.menu'))
     attr(menuBtn, 'title', t('hud.menuKey'))
@@ -160,8 +291,16 @@ export function createHud(o: HudOptions) {
      * again". Nothing changes while a stroke starts and runs (`busy`): any layout change in those frames cost a
      * 70–110 ms frame; showing and hiding goes through `visibility` (class `off`), never `display`.
      */
-    frame(s: { hint: boolean; repick?: { movable: boolean; situation: string; breakPlacement: boolean }; training: boolean; undo: boolean; replace: boolean; recall: boolean; replay: boolean; menu: boolean; busy: boolean }): void {
-      if (o.hidden || s.busy) return
+    frame(s: { hint: boolean; repick?: { movable: boolean; situation: string; breakPlacement: boolean }; training: boolean; undo: boolean; replace: boolean; recall: boolean; replay: boolean; menu: boolean; busy: boolean; over?: boolean }): void {
+      if (o.hidden) {
+        setCamMenu(false)
+        return
+      }
+      if (s.busy) {
+        setCamMenu(false)
+        return
+      }
+      if (s.menu || s.over) setCamMenu(false)
       if (dirty || (padNow() !== padKey && !o.pulling?.())) update()
       if (box.classList.contains('off') !== s.menu) box.classList.toggle('off', s.menu)
       // the replay button keeps its place in the bar (visibility only, never display)

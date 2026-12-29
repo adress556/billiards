@@ -64,6 +64,7 @@ export function frameUi(d: FrameUiDeps, ts: TableScene, s: Session, time: number
     replay: s.canReplay() && !menu,
     menu,
     busy,
+    over: s.shots.game.rules.phase === 'over',
   })
   // the place / call top view waits for the camera's hold after a stroke
   // (a drag that picked the placed cue ball up again holds the camera and its framing until it is let go)

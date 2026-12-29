@@ -70,6 +70,23 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .ico-help::after { content: ''; position: absolute; left: 50%; top: 6px; width: 2.4px; height: 5.5px; margin-left: -1.2px; border-radius: 1px; background: currentColor; }
 #cam-btn[data-lens='good'] .ico-cam::after { opacity: 0; }
 #cam-btn[data-lens='bad'] .ico-cam::after { background: #ff6b6b; box-shadow: 0 0 6px rgba(255, 107, 107, .85); }
+/* sound + orientation toggles (top right, beside the camera button) */
+.ico-sound, .ico-orient { width: 18px; height: 18px; }
+.ico-sound .slash { opacity: 0; transition: opacity .12s; }
+#sound-btn[aria-pressed='false'] .wave { opacity: 0; }
+#sound-btn[aria-pressed='false'] .slash { opacity: 1; }
+#sound-btn[aria-pressed='false'] { color: var(--ink-soft); }
+.ico-orient rect { transform-box: fill-box; transform-origin: center; transition: transform .2s var(--ease-out); }
+#orient-btn[data-orient='landscape'] .ico-orient rect { transform: rotate(90deg); }
+#cam-btn.open { border-color: var(--line-gold); background: rgba(48, 38, 28, .88); }
+/* the camera menu: anchored under the top-right buttons, above the HUD (5) and below dialogs (20) */
+#cam-menu { position: fixed; z-index: 7; top: calc(var(--safe-t) + 52px); right: var(--safe-r); min-width: 168px; max-width: calc(100vw - var(--safe-l) - var(--safe-r)); max-height: calc(100dvh - var(--safe-t) - 64px); overflow-y: auto; box-sizing: border-box; padding: 6px; display: flex; flex-direction: column; gap: 2px; background: linear-gradient(165deg, var(--panel-top), var(--panel) 82%); border: 1px solid var(--line-gold); border-radius: 14px; box-shadow: 0 12px 34px rgba(0, 0, 0, .5); }
+.cam-item { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: 600 14px/1 system-ui, sans-serif; text-align: left; cursor: pointer; touch-action: manipulation; }
+.cam-item .cam-check { position: relative; flex: none; width: 14px; height: 14px; }
+.cam-item[aria-checked='true'] { color: var(--gold); background: var(--accent-2); }
+.cam-item[aria-checked='true'] .cam-check::after { content: ''; position: absolute; left: 4px; top: 1px; width: 5px; height: 9px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+@media (hover: hover) { .cam-item:hover { background: rgba(255, 255, 255, .06); } }
+.cam-item:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 
 /* the scoreboard */
 #scoreboard { display: flex; align-items: stretch; background: var(--panel); border: 1px solid var(--line-gold); border-radius: 18px; padding: 5px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); max-width: 100%; box-sizing: border-box; }
@@ -104,6 +121,13 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 .sb-stat b { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); font-weight: 700; font-size: 14px; }
 .sb-stat.on b { color: var(--gold); }
 .sb-rem { font: 11px/1.2 system-ui, sans-serif; color: var(--ink-mute); white-space: nowrap; }
+/* snooker: break + ball on on top, points left / reds left / over-… state below; the leader's gap beside his score */
+.sb-stats { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px 10px; }
+.sb-snooker-foot { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px 8px; }
+.sb-status { font: 700 10.5px/1.35 system-ui, sans-serif; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-soft); white-space: nowrap; }
+.sb-status.open { color: var(--ink-mute); }
+.sb-status.over { color: var(--gold); border-color: var(--line-gold); background: rgba(240, 194, 122, .12); }
+.sb-lead { font: 700 11.5px/1 system-ui, sans-serif; color: var(--gold); font-variant-numeric: tabular-nums; }
 .sb-rules { font: 11px/1.2 system-ui, sans-serif; color: var(--ink-mute); white-space: nowrap; }
 .sb-training { flex: 1; justify-content: center; display: flex; align-items: center; padding: 8px 18px; font: 700 13px/1 system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
 
@@ -191,10 +215,9 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   #update-toast:active { transform: scale(.97); }
   #hud { grid-template-columns: auto 1fr auto; grid-template-areas: 'menu toggle cam' 'board board board'; row-gap: 4px; gap: 4px 6px; }
   #score-toggle { grid-area: toggle; }
-  #menu-btn .label, #replay-btn .label, #help-btn .label, #cam-btn .cam-prefix { display: none; }
-  #menu-btn, #replay-btn, #help-btn { padding: 0; width: 44px; }
-  #cam-btn { padding: 0 11px; gap: 5px; font-size: 12px; }
-  #hud-right { gap: 5px; }
+  #menu-btn .label, #replay-btn .label, #help-btn .label, #sound-btn .label, #orient-btn .label, #cam-btn .label, #cam-btn .cam-prefix { display: none; }
+  #menu-btn, #replay-btn, #help-btn, #sound-btn, #orient-btn, #cam-btn { padding: 0; width: 40px; min-width: 0; }
+  #hud-right { gap: 4px; }
   #scoreboard { justify-self: stretch; padding: 2px 3px; border-radius: 12px; }
   .sb-player { flex: 1 1 0; min-width: 0; padding: 2px 6px; gap: 1px; border-radius: 9px; }
   .sb-top { gap: 5px; }
@@ -206,6 +229,10 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   .sb-stat { font-size: 10px; gap: 4px; }
   .sb-stat b { font-size: 11.5px; gap: 3px; }
   .sb-rem, .sb-rules { font-size: 9px; }
+  .sb-stats { gap: 1px 6px; }
+  .sb-snooker-foot { gap: 1px 5px; }
+  .sb-status { font-size: 9px; padding: 0 5px; }
+  .sb-lead { font-size: 10px; }
   .sb-group, .p1 .sb-group { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 3px; min-height: 0; }
   .sb-group:empty, .sb-group:has(> .sb-tray:empty:only-child) { display: none; }
   .sb-glabel { font-size: 9.5px; letter-spacing: .05em; }
@@ -239,9 +266,9 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 }
 @media (max-height: 500px) and (pointer: coarse) {
   :root { --safe-t: max(6px, var(--inset-t)); --safe-b: max(6px, var(--inset-b)); --safe-l: max(8px, var(--inset-l)); --safe-r: max(8px, var(--inset-r)); --banner-top: calc(var(--safe-t) + 48px); }
-  #menu-btn .label, #replay-btn .label, #help-btn .label, #cam-btn .cam-prefix { display: none; }
-  #menu-btn, #replay-btn, #help-btn { padding: 0; width: 44px; }
-  #cam-btn { padding: 0 11px; gap: 5px; font-size: 12px; }
+  #menu-btn .label, #replay-btn .label, #help-btn .label, #sound-btn .label, #orient-btn .label, #cam-btn .cam-prefix { display: none; }
+  #menu-btn, #replay-btn, #help-btn, #sound-btn, #orient-btn { padding: 0; width: 44px; min-width: 0; }
+  #cam-btn { padding: 0 11px; gap: 5px; font-size: 12px; min-width: 0; }
   #scoreboard { padding: 2px 3px; border-radius: 12px; }
   .sb-player { min-width: 110px; padding: 3px 8px; gap: 2px; }
   .sb-name { font-size: 12px; }
@@ -531,11 +558,15 @@ legend { padding: 0; margin-bottom: var(--gap-label); font: 650 12px/1 system-ui
 #spin-disc .spin-ring::before, #spin-disc .spin-ring::after { content: ''; position: absolute; background: rgba(60, 50, 40, .24); }
 #spin-disc .spin-ring::before { left: 50%; top: 6%; bottom: 6%; width: 1px; }
 #spin-disc .spin-ring::after { top: 50%; left: 6%; right: 6%; height: 1px; }
-/* the safe zone (SPIN_SAFE_MAX = 0.50, dashed at 83.33 % of the disc) and the 0.50–0.60 outer risk ring */
-#spin-disc .spin-risk { position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle closest-side, transparent 0 calc(var(--safe, 83.33%) - 0.5%), rgba(206, 68, 38, .15) var(--safe, 83.33%), rgba(206, 68, 38, .30) 100%); }
-#spin-disc .spin-safe { position: absolute; left: 50%; top: 50%; width: var(--safe, 83.33%); height: var(--safe, 83.33%); transform: translate(-50%, -50%); border-radius: 50%; box-sizing: border-box; border: 1.5px dashed rgba(176, 68, 30, .86); pointer-events: none; }
+/* two clear layers: the inner safe zone (SPIN_SAFE_MAX = 0.50: 83.33 % of the disc, light green with a dashed rim,
+   0 % miscue) and the outer risk band (0.50–0.60: orange/red translucent ring with a solid outer stroke) */
+#spin-disc .spin-risk { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; box-sizing: border-box;
+  background: radial-gradient(circle closest-side, transparent 0 82.4%, rgba(226, 126, 42, .30) var(--safe, 83.33%), rgba(206, 62, 32, .52) 100%);
+  border: 2px solid rgba(184, 54, 26, .78); box-shadow: inset 0 0 6px rgba(170, 48, 22, .35); }
+#spin-disc .spin-safe { position: absolute; left: 50%; top: 50%; width: var(--safe, 83.33%); height: var(--safe, 83.33%); transform: translate(-50%, -50%); border-radius: 50%; box-sizing: border-box; background: radial-gradient(circle at 36% 30%, rgba(255, 255, 255, .62), rgba(196, 226, 194, .42) 62%, rgba(150, 198, 150, .34) 100%); border: 1.5px dashed rgba(50, 116, 62, .88); pointer-events: none; }
+#spin-disc.risk { box-shadow: inset 0 -6px 12px rgba(0, 0, 0, .18), 0 0 0 2px rgba(230, 92, 34, .78), 0 0 14px rgba(230, 92, 34, .38); }
 #spin-disc .spin-dot { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #c8161d; box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0, 0, 0, .5); pointer-events: none; }
+#spin-disc.risk .spin-dot { background: #ff5a1f; box-shadow: 0 0 0 2px #fff, 0 0 9px 2px rgba(255, 90, 31, .85); }
 #spin-ui .elev { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 44px; color: #f1ece2; font: 600 13px/1 system-ui, sans-serif; }
 #spin-ui .elev output { min-width: 3ch; text-align: center; }
 #spin-ui .elev.raised output { color: #f0c27a; }
@@ -558,43 +589,43 @@ legend { padding: 0; margin-bottom: var(--gap-label); font: 650 12px/1 system-ui
 @media (prefers-reduced-motion: reduce) { #spin-reset .spin-reset-face { transition: none; } }
 @media (max-width: 700px) {
   #spin-ui { padding: 6px 7px; gap: 6px; border-radius: 14px; }
-  #spin-disc { width: 64px; height: 64px; }
+  #spin-disc { width: 72px; height: 72px; }
   #spin-disc .spin-dot { width: 12px; height: 12px; margin: -6px 0 0 -6px; }
   #spin-ui .elev { width: 32px; gap: 2px; font-size: 11px; }
-  #elev { width: 32px; height: 64px; }
+  #elev { width: 32px; height: 72px; }
   #spin-reset { left: -14px; top: -14px; }
   #spin-reset .spin-reset-face { width: 24px; height: 24px; }
   #spin-reset svg { width: 14px; height: 14px; }
 }
 @media (max-height: 500px) and (pointer: coarse) {
   #spin-ui { padding: 5px 6px; gap: 5px; border-radius: 13px; }
-  #spin-disc { width: 56px; height: 56px; }
+  #spin-disc { width: 72px; height: 72px; }
   #spin-disc .spin-dot { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; }
   #spin-ui .elev { width: 30px; gap: 2px; font-size: 10.5px; }
-  #elev { width: 30px; height: 56px; }
+  #elev { width: 30px; height: 72px; }
   #spin-reset { left: -14px; top: -14px; }
   #spin-reset .spin-reset-face { width: 24px; height: 24px; }
   #spin-reset svg { width: 14px; height: 14px; }
 }
-/* a touch screen held sideways: a compact but precise spin disc (100–116 px), small white-rimmed dot (11 px);
+/* a touch screen held sideways: a generous, precise spin disc (108–128 px), small white-rimmed dot (11 px);
    the elevation slider follows the disc's height */
 @media (pointer: coarse) and (orientation: landscape) {
-  #spin-ui { padding: 5px 7px; gap: 6px; border-radius: 13px; }
-  #spin-disc { width: clamp(100px, 13.5vmin, 116px); height: clamp(100px, 13.5vmin, 116px); }
+  #spin-ui { padding: 6px 8px; gap: 6px; border-radius: 13px; }
+  #spin-disc { width: clamp(108px, 16vmin, 128px); height: clamp(108px, 16vmin, 128px); }
   #spin-disc .spin-dot { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0, 0, 0, .5); }
   #spin-ui .elev { width: 32px; gap: 2px; font-size: 11px; }
-  #elev { width: 32px; height: clamp(100px, 13.5vmin, 116px); }
+  #elev { width: 32px; height: clamp(108px, 16vmin, 128px); }
   #spin-reset { left: -13px; top: -13px; }
   #spin-reset .spin-reset-face { width: 24px; height: 24px; }
   #spin-reset svg { width: 14px; height: 14px; }
 }
-/* short landscape phones: keep a smaller breakpoint that is still usable (84–100 px) */
+/* short landscape phones: same readable disc (never below 104 px), only the padding / labels tighten */
 @media (max-height: 500px) and (pointer: coarse) and (orientation: landscape) {
-  #spin-ui { padding: 4px 5px; gap: 5px; border-radius: 12px; }
-  #spin-disc { width: clamp(84px, 16vmin, 100px); height: clamp(84px, 16vmin, 100px); }
-  #spin-disc .spin-dot { width: 10px; height: 10px; margin: -5px 0 0 -5px; }
+  #spin-ui { padding: 4px 6px; gap: 5px; border-radius: 12px; }
+  #spin-disc { width: clamp(108px, 16vmin, 128px); height: clamp(108px, 16vmin, 128px); }
+  #spin-disc .spin-dot { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0, 0, 0, .5); }
   #spin-ui .elev { width: 28px; gap: 2px; font-size: 10px; }
-  #elev { width: 28px; height: clamp(84px, 16vmin, 100px); }
+  #elev { width: 28px; height: clamp(108px, 16vmin, 128px); }
   #spin-reset { left: -12px; top: -12px; }
   #spin-reset .spin-reset-face { width: 22px; height: 22px; }
   #spin-reset svg { width: 13px; height: 13px; }
@@ -609,7 +640,7 @@ legend { padding: 0; margin-bottom: var(--gap-label); font: 650 12px/1 system-ui
 #place-confirm-btn:disabled { opacity: .45; filter: grayscale(.35); box-shadow: none; cursor: default; }
 @media (hover: hover) { #place-confirm-btn:not(:disabled):hover { filter: brightness(1.07); } }
 #place-confirm-btn:active:not(:disabled) { transform: scale(.98); }
-@media (max-width: 700px) and (orientation: portrait) { #place-confirm { bottom: calc(var(--safe-b) + 84px); } }
+@media (max-width: 700px) and (orientation: portrait) { #place-confirm { bottom: calc(var(--safe-b) + 96px); } }
 @media (max-height: 500px) and (pointer: coarse) and (orientation: landscape) {
   #place-confirm { bottom: calc(var(--safe-b) + 8px); gap: 4px; }
   #place-confirm .place-hint { padding: 4px 10px; font-size: 11px; }
@@ -1122,7 +1153,8 @@ html.native-app #traj-verdict {
   #actions .hud-btn { padding: 0 9px; font-size: 12px; gap: 4px; }
   /* very narrow phones: compact top bar and scoreboard so menu / toggle / right buttons never touch */
   #hud { gap: 4px 5px; }
-  #hud-right { gap: 4px; }
+  #hud-right { gap: 3px; }
+  #menu-btn, #replay-btn, #help-btn, #sound-btn, #orient-btn, #cam-btn { width: 36px; min-width: 0; padding: 0; }
   #score-toggle { padding: 0 9px; font-size: 11.5px; }
   #scoreboard { padding: 2px; }
   .sb-player { padding: 2px 4px; }

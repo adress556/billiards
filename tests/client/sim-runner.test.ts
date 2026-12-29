@@ -35,6 +35,7 @@ function randomInput(g: Game, r: () => number): PlayInput {
   const input: PlayInput = { shot: s }
   if (g.rules.ballInHand !== 'none') input.place = freeSpot(g.world, g.rules.ballInHand) ?? undefined
   if (needsCall(g)) input.call = Math.floor(r() * 6)
+  // P6: no nomination is asked for; an old nominate field (if ever set) would still be accepted by play
   if (needsNomination(g.rules)) input.nominate = g.world.balls.find((b) => b.id >= 16 && !b.potted)?.id ?? 16
   return input
 }

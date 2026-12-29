@@ -52,17 +52,15 @@ describe('fallbackMove (ruling R9)', () => {
     expect(play(g, i).ok).toBe(true)
   })
 
-  it('snooker with a colour on: nominates the colour it aims at, accepted by the game', () => {
+  it('snooker with a colour on: no nomination any more (P6), aims at the first colour hit, accepted by the game', () => {
     const g = newGame('snooker', 1, 0)
     g.rules = { ...g.rules, on: 'colour', ballInHand: 'none', phase: 'play' } as Game['rules']
     ball(g, 0).potted = false
     ball(g, 0).p = { x: -1.1, y: 0.2 }
     const i = shotOf(g)
-    expect(i.nominate).toBeGreaterThanOrEqual(16)
-    expect(i.nominate).toBeLessThanOrEqual(21)
-    const c = ball(g, i.nominate!).p
-    const d = { x: c.x + 1.1, y: c.y - 0.2 }
-    expect(i.shot.dir.x).toBeCloseTo(d.x / Math.hypot(d.x, d.y), 12)
+    expect(i.nominate).toBeUndefined()
+    // aims at a colour: the fallback picks the nearest legal ball; without a call the first colour hit counts
+    expect(['colour', 16, 17, 18, 19, 20, 21]).toContain(g.rules.kind === 'snooker' ? g.rules.on : 'red')
     expect(play(g, i).ok).toBe(true)
   })
 

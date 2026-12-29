@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { makeTable } from '../../shared/sim/index.ts'
+import { cueLaunchDir, makeTable } from '../../shared/sim/index.ts'
 import type { Vec2 } from '../../shared/sim/index.ts'
-import { firstContact, guideLines } from '../../client/src/aim/predict.ts'
+import { BOUNCE_LEN, CUE_AFTER_LEN, OBJECT_LEN, firstContact, guideLines, guideScale } from '../../client/src/aim/predict.ts'
 
 const table = makeTable('pool')
 const R = table.R
@@ -108,6 +108,149 @@ describe('firstContact', () => {
     expect(g.cueAfter).toBeUndefined()
     expect(g.objectDir!.x).toBeCloseTo(0.25, 9)
     expect(g.cuePath).toHaveLength(2)
+  })
+})
+
+describe('P6 guides: length scales with the table, lines stay on the cloth', () => {
+  const snooker = makeTable('snooker')
+  it('snooker lines are longer by table.length / 2.54 (≈ 1.405), pool stays as it was', () => {
+    const scale = snooker.length / 2.54
+    expect(scale).toBeGreaterThan(1.39)
+    expect(scale).toBeLessThan(1.42)
+    expect(guideScale(table)).toBe(1)
+    expect(guideScale(snooker)).toBeCloseTo(scale, 12)
+    const c = firstContact(world(ball(0, -0.5, 0), ball(1, 0.2, R)), table, 0, X)
+    if (c?.kind !== 'ball') throw new Error()
+    // pool: unchanged constants
+    const pool = guideLines({ x: -0.5, y: 0 }, c, X, 3, { table, b: 0, power: 1 })
+    expect(len(pool.objectDir!)).toBeCloseTo(OBJECT_LEN, 9)
+    expect(len(pool.cueAfter!)).toBeCloseTo(CUE_AFTER_LEN, 9)
+    // snooker: the same geometry, scaled lengths (no clipping in the middle of the table)
+    const sn = guideLines({ x: -0.5, y: 0 }, c, X, 3, { table: snooker, b: 0, power: 1 })
+    expect(len(sn.objectDir!)).toBeCloseTo(OBJECT_LEN * scale, 9)
+    expect(len(sn.cueAfter!)).toBeCloseTo(CUE_AFTER_LEN * scale, 9)
+    // and the bounce line: bounce 0.4 × scale
+    const dir = { x: Math.SQRT1_2, y: Math.SQRT1_2 }
+    const cc = firstContact(world(ball(0, 0, 0)), table, 0, dir)
+    if (cc?.kind !== 'cushion') throw new Error()
+    const pb = guideLines({ x: 0, y: 0 }, cc, dir, 3, { table })
+    const hit = pb.cuePath[1]!
+    const out = pb.cuePath[2]!
+    expect(len({ x: out.x - hit.x, y: out.y - hit.y })).toBeCloseTo(BOUNCE_LEN, 9)
+    const sb = guideLines({ x: 0, y: 0 }, cc, dir, 3, { table: snooker })
+    const shit = sb.cuePath[1]!
+    const sout = sb.cuePath[2]!
+    expect(len({ x: sout.x - shit.x, y: sout.y - shit.y })).toBeCloseTo(BOUNCE_LEN * guideScale(snooker), 9)
+  })
+  it('object and cue-ball lines never run through a rail: they are cut at the playable cloth', () => {
+    const hx = snooker.length / 2 - snooker.R
+    const hy = snooker.width / 2 - snooker.R
+    // a slow line with nothing hit stops at the cushion instead of crossing it
+    const free = guideLines({ x: hx - 0.05, y: 0 }, null, X, 3, { table: snooker })
+    expect(free.cuePath[1]!.x).toBeCloseTo(hx, 9)
+    expect(free.cuePath[1]!.y).toBeCloseTo(0, 9)
+    const freeUp = guideLines({ x: 0, y: hy - 0.2 }, null, { x: 0.3, y: 1 }, 3, { table: snooker })
+    expect(freeUp.cuePath[1]!.y).toBeLessThanOrEqual(hy + 1e-9)
+    expect(freeUp.cuePath[1]!.y).toBeCloseTo(hy, 9)
+    expect(freeUp.cuePath[1]!.x).toBeLessThanOrEqual(hx + 1e-9)
+    // cut at the cushion: Δy = 0.2, Δx = 0.2 × (0.3 / 1)
+    expect(freeUp.cuePath[1]!.x).toBeCloseTo(0.06, 9)
+    expect(len({ x: freeUp.cuePath[1]!.x, y: freeUp.cuePath[1]!.y - (hy - 0.2) })).toBeCloseTo(0.2 * Math.sqrt(1.09), 9)
+    // an object ball right under the top cushion hit upwards: the object line is cut at the cushion
+    const cueY = hy - 0.01 - 1.5 * snooker.R
+    const cObj = firstContact(world(ball(0, -0.5, cueY), ball(1, 0.2, hy - 0.01)), snooker, 0, X)
+    if (cObj?.kind !== 'ball') throw new Error()
+    const up = guideLines({ x: -0.5, y: cueY }, cObj, X, 3, { table: snooker })
+    const oe = up.objectDir!
+    const endY = cObj.ball.y + oe.y
+    expect(endY).toBeCloseTo(hy, 9)
+    expect(endY).toBeLessThanOrEqual(hy + 1e-9)
+    expect(oe.y).toBeGreaterThan(0)
+    expect(len(oe)).toBeLessThan(OBJECT_LEN * guideScale(snooker))
+    expect(len(oe)).toBeGreaterThan(0)
+    // a cushion bounce near a corner stays inside the cloth
+    const dir = { x: 0.6, y: 0.8 }
+    const start = { x: hx - 0.6, y: hy - 0.4 }
+    const cc = firstContact(world(ball(0, start.x, start.y)), snooker, 0, dir)
+    if (cc?.kind !== 'cushion') throw new Error()
+    const g = guideLines(start, cc, dir, 3, { table: snooker })
+    const end = g.cuePath[2]!
+    expect(Math.abs(end.x)).toBeLessThanOrEqual(hx + 1e-9)
+    expect(Math.abs(end.y)).toBeLessThanOrEqual(hy + 1e-9)
+  })
+})
+
+describe('P9 guides: side spin bends the launch line, vertical tip offset shapes the cue ball line', () => {
+  it('a = ±0.5 shifts the ghost ball left/right exactly as cueLaunchDir does; a = 0 is unchanged', () => {
+    const w = world(ball(0, -0.5, 0), ball(1, 0.2, 0))
+    const zero = firstContact(w, table, 0, cueLaunchDir(X, 0))
+    if (zero?.kind !== 'ball') throw new Error()
+    expect(zero.ghost.x).toBeCloseTo(0.2 - 2 * R, 9)
+    expect(zero.ghost.y).toBeCloseTo(0, 12)
+    for (const a of [0.5, -0.5]) {
+      const launch = cueLaunchDir(X, a)
+      const c = firstContact(w, table, 0, launch)
+      if (c?.kind !== 'ball') throw new Error()
+      // the guide's ghost lies on the launch line at the contact distance
+      expect(c.ghost.x).toBeCloseTo(-0.5 + launch.x * c.t, 9)
+      expect(c.ghost.y).toBeCloseTo(launch.y * c.t, 9)
+      expect(Math.sign(c.ghost.y)).toBe(Math.sign(launch.y))
+      expect(Math.sign(c.ghost.y)).toBe(a > 0 ? 1 : -1)
+      const g = guideLines({ x: -0.5, y: 0 }, c, launch)
+      expect(g.cuePath[1]).toEqual(c.ghost)
+      expect(g.objectDir).toBeDefined()
+    }
+    const left = firstContact(w, table, 0, cueLaunchDir(X, 0.5))
+    const right = firstContact(w, table, 0, cueLaunchDir(X, -0.5))
+    if (left?.kind !== 'ball' || right?.kind !== 'ball') throw new Error()
+    // mirrored left/right
+    expect(left.ghost.y).toBeCloseTo(-right.ghost.y, 12)
+    expect(left.ghost.y).not.toBeCloseTo(0, 6)
+    expect(left.ball.x).toBeCloseTo(0.2, 12)
+  })
+  it('b > 0 (follow) and b < 0 (draw) give different cue-ball lines, growing with |b| and power', () => {
+    const c = firstContact(world(ball(0, -0.5, 0), ball(1, 0.2, R)), table, 0, X)
+    if (c?.kind !== 'ball') throw new Error()
+    const g = (b: number, power: number) => guideLines({ x: -0.5, y: 0 }, c, X, 3, { table, b, power })
+    const plus = g(0.5, 0.7)
+    const zero = g(0, 0.7)
+    const minus = g(-0.5, 0.7)
+    for (const x of [plus, zero, minus]) expect(x.objectDir).toBeDefined()
+    // the object ball's line is the line of centres: never changed by b
+    expect(plus.objectDir!.x).toBeCloseTo(zero.objectDir!.x, 12)
+    expect(plus.objectDir!.y).toBeCloseTo(zero.objectDir!.y, 12)
+    expect(len(plus.objectDir!)).toBeCloseTo(len(zero.objectDir!), 12)
+    // the cue ball's line differs: follow pulls it along the centres, draw the other way
+    expect(plus.cueAfter).toBeDefined()
+    expect(minus.cueAfter).toBeDefined()
+    const nx = c.ball.x - c.ghost.x
+    const ny = c.ball.y - c.ghost.y
+    const nl = Math.hypot(nx, ny)
+    const proj = (v: Vec2) => (v.x * nx + v.y * ny) / nl
+    expect(proj(plus.cueAfter!)).toBeGreaterThan(proj(zero.cueAfter!))
+    expect(proj(zero.cueAfter!)).toBeGreaterThan(proj(minus.cueAfter!))
+    expect(len(plus.cueAfter!)).toBeGreaterThan(len(zero.cueAfter!))
+    expect(len(zero.cueAfter!)).toBeGreaterThan(len(minus.cueAfter!))
+    // stronger |b| and stronger power bend/lengthen the follow line more
+    const weak = g(0.2, 0.7)
+    const strong = g(0.5, 0.7)
+    expect(proj(strong.cueAfter!) - proj(zero.cueAfter!)).toBeGreaterThan(proj(weak.cueAfter!) - proj(zero.cueAfter!))
+    const soft = g(0.5, 0.2)
+    const hard = g(0.5, 1)
+    expect(proj(hard.cueAfter!)).toBeGreaterThan(proj(soft.cueAfter!))
+    expect(len(hard.cueAfter!)).toBeGreaterThan(len(soft.cueAfter!))
+    const drawSoft = g(-0.5, 0.2)
+    const drawHard = g(-0.5, 1)
+    expect(proj(drawHard.cueAfter!)).toBeLessThan(proj(drawSoft.cueAfter!))
+    // straight full-ball hit with strong draw: the cue ball comes back (opposite to the stroke)
+    const full = firstContact(world(ball(0, -0.5, 0), ball(1, 0.2, 0)), table, 0, X)
+    if (full?.kind !== 'ball') throw new Error()
+    const back = guideLines({ x: -0.5, y: 0 }, full, X, 3, { table, b: -0.5, power: 1 })
+    expect(back.cueAfter).toBeDefined()
+    expect(back.cueAfter!.x).toBeLessThan(0)
+    const fwd = guideLines({ x: -0.5, y: 0 }, full, X, 3, { table, b: 0.5, power: 1 })
+    expect(fwd.cueAfter).toBeDefined()
+    expect(fwd.cueAfter!.x).toBeGreaterThan(0)
   })
 })
 

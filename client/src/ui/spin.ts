@@ -48,7 +48,8 @@ export function createSpinUi(root: HTMLElement, d: SpinDeps): { update(visible: 
   const disc = document.createElement('button')
   disc.type = 'button'
   disc.id = 'spin-disc'
-  const zoneText = () => `${t('spin.safe')} ≤ ${SPIN_SAFE_MAX.toFixed(2)} · ${t('spin.risk')} ${SPIN_SAFE_MAX.toFixed(2)}–${d.spinMax.toFixed(2)}`
+  const zoneText = (risk = false) =>
+    `${t('spin.safe')} ≤ ${SPIN_SAFE_MAX.toFixed(2)} · ${t('spin.risk')} ${SPIN_SAFE_MAX.toFixed(2)}–${d.spinMax.toFixed(2)}${risk ? ` (${t('spin.riskNow')})` : ''}`
   disc.title = `${t('spin.help')} · ${zoneText()}`
   disc.style.setProperty('--safe', `${(SPIN_SAFE_MAX / d.spinMax) * 100}%`)
   const ring = document.createElement('span')
@@ -93,10 +94,23 @@ export function createSpinUi(root: HTMLElement, d: SpinDeps): { update(visible: 
   root.append(disc, elevBox, reset, power)
 
   // the disc: the disc radius stands for SPIN_MAX (0.6); the pointer offset maps linearly and clamps onto the rim
+  // entering the outer risk band gives one light haptic tick (where supported; silent no-op elsewhere)
+  const inRisk = (a: number, b: number) => Math.hypot(a, b) > SPIN_SAFE_MAX + 1e-6
+  let wasRisk = false
+  const buzz = (ms: number) => {
+    try {
+      navigator.vibrate?.(ms)
+    } catch {
+      // blocked / unsupported
+    }
+  }
   const setFrom = (e: PointerEvent) => {
     const r = disc.getBoundingClientRect()
     const rad = r.width / 2
     const { a, b } = spinFromPointer(e.clientX - (r.left + rad), e.clientY - (r.top + rad), rad, d.spinMax)
+    const risk = inRisk(a, b)
+    if (risk && !wasRisk) buzz(8)
+    wasRisk = risk
     d.setSpin(a, b)
   }
   let dragging: number | null = null
@@ -158,14 +172,18 @@ export function createSpinUi(root: HTMLElement, d: SpinDeps): { update(visible: 
     const s = d.read()
     const { deg: e, minDeg: min, raised } = elevView(s.elev, s.wish, s.min)
     const pw = s.power ?? null
-    const key = `${s.a.toFixed(3)}|${s.b.toFixed(3)}|${e}|${min}|${raised}|${pw}`
+    const risk = inRisk(s.a, s.b)
+    const key = `${s.a.toFixed(3)}|${s.b.toFixed(3)}|${e}|${min}|${raised}|${pw}|${risk ? 1 : 0}`
     if (key === last) return
     last = key
     const at = spinDotPercent(s.a, s.b, d.spinMax)
     dot.style.left = `${at.left}%`
     dot.style.top = `${at.top}%`
     const text = spinText(s.a, s.b)
-    disc.setAttribute('aria-label', `${text}. ${t('spin.help')}. ${zoneText()}`)
+    disc.classList.toggle('risk', risk)
+    disc.dataset.zone = risk ? 'risk' : 'safe'
+    disc.title = `${t('spin.help')} · ${zoneText(risk)}`
+    disc.setAttribute('aria-label', `${text}. ${zoneText(risk)}. ${t('spin.help')}`)
     // the thumb is the elevation the stroke uses, like the label (the old one stayed lifted while focused: debug only)
     if (!d.stickyThumb || document.activeElement !== range || Number(range.value) < min) range.value = String(e)
     range.style.setProperty('--min', `${(min / ELEV_MAX_DEG) * 100}%`)

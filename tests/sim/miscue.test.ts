@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeTable } from '../../shared/sim/table.ts'
-import { CUE, POWER_MAX, SPIN_CALIBRATION, miscueChance, strikeCue } from '../../shared/sim/index.ts'
+import { CUE, POWER_MAX, SPIN_CALIBRATION, miscueChance, spinEffect, strikeCue } from '../../shared/sim/index.ts'
 import type { Shot, World } from '../../shared/sim/index.ts'
 import type { Ball } from '../../shared/sim/types.ts'
 import { miscueRollFor, rollMiscue } from '../../shared/game/index.ts'
@@ -118,12 +118,12 @@ describe('spin calibration', () => {
     const rc = strikeCue(c, shot({ power: 4 }))
     const expected = ((1 + CUE.eTip) * 4) / (1 / CUE.mass + 1 / m) / m
     expect(rc.speed).toBeCloseTo(expected, 9)
-    // b = 0.3, elev 0, a = 0: r × c = (0, b·R, 0), so w.y = SPIN_CALIBRATION · P/I · b·R
+    // b = 0.3, elev 0, a = 0: r × c = (0, b·R, 0), so w.y = SPIN_CALIBRATION · P/I · b·R · spinEffect(0.3, 4)
     const w = lone()
     strikeCue(w, shot({ power: 4, b: 0.3, miscue: false }))
     const invEff = 1 / m + ((0.3 * R) * (0.3 * R)) / I
     const P = ((1 + CUE.eTip) * 4) / (1 / CUE.mass + invEff)
-    expect(w.balls[0]!.w.y).toBeCloseTo(SPIN_CALIBRATION * (P / I) * 0.3 * R, 9)
+    expect(w.balls[0]!.w.y).toBeCloseTo(SPIN_CALIBRATION * (P / I) * 0.3 * R * spinEffect(0.3, 4), 9)
     expect(Math.abs(w.balls[0]!.w.y)).toBeLessThan((P / I) * 0.3 * R) // softer than the raw impulse
   })
   it('mid-low offsets give moderate spin; the safe edge gives the most spin', () => {

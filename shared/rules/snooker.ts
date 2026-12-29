@@ -73,7 +73,12 @@ export type SnookerState = {
    */
   replay: { on: SnookerOn; freeBall: boolean; ballInHand: 'none' | 'd' } | null
 }
-/** `nominate` = colour id when a colour is on, or the free ball. */
+/**
+ * `nominate` = colour id when a colour is on, or the free ball. No longer asked for (P6): without it the first
+ * colour contacted (or the first tied colour) becomes the ball on; an explicit `nominate` is still honoured
+ * for old recordings and debug input. WPBSA's special case (after potting a red, cue ball touching a colour
+ * must be nominated) is not modelled: the first colour touched counts.
+ */
 export type SnookerShot = { nominate?: number }
 
 const BLACK = 21

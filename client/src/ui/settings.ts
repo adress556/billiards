@@ -23,15 +23,18 @@ export type MenuMode = (typeof MENU_MODES)[number]
 export const AI_LEVELS: readonly AiLevel[] = [0, 1, 2, 3]
 /** The 8-ball rules: the official WPA rules or the pub variant (only the break differs). */
 export const EIGHT_RULES: readonly EightRules[] = ['chinese', 'wpa', 'pub']
+/** Screen orientation preference: `auto` (the old default: a portrait touch phone tries landscape on Play), or a fixed choice. */
+export const ORIENT_PREFS = ['auto', 'landscape', 'portrait'] as const
+export type OrientPref = (typeof ORIENT_PREFS)[number]
 /**
  * `names`: the players' names as typed ("" = the default "Spieler n"), trimmed, at most NAME_MAX characters;
  * `mode`, `aiLevel` and `eightRules` (the 8-ball rules): the start menu's last choice (it opens with them again).
  */
-export type Settings = { quality: QualitySetting; guides: GuideLevel; location: Location; volume: number; sound: boolean; ambience: boolean; lang: Lang; names: [string, string]; mode: MenuMode; aiLevel: AiLevel; eightRules: EightRules }
+export type Settings = { quality: QualitySetting; guides: GuideLevel; location: Location; volume: number; sound: boolean; ambience: boolean; lang: Lang; names: [string, string]; mode: MenuMode; aiLevel: AiLevel; eightRules: EightRules; orient: OrientPref }
 export const NAME_MAX = 16
 export const SETTINGS_KEY = 'billard-settings'
 export const QUALITY_SETTINGS: readonly QualitySetting[] = ['auto', ...LEVELS]
-export const DEFAULT_SETTINGS: Settings = { quality: 'auto', guides: 'ghost', location: 'club', volume: 0.7, sound: true, ambience: true, lang: 'zh', names: ['', ''], mode: 'match', aiLevel: 1, eightRules: 'chinese' }
+export const DEFAULT_SETTINGS: Settings = { quality: 'auto', guides: 'ghost', location: 'club', volume: 0.7, sound: true, ambience: true, lang: 'zh', names: ['', ''], mode: 'match', aiLevel: 1, eightRules: 'chinese', orient: 'auto' }
 
 /** A typed name, cleaned: whitespace collapsed, trimmed, at most NAME_MAX characters ("" stays ""). */
 export const cleanName = (raw: unknown): string => (typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '')
@@ -57,6 +60,7 @@ export function validSettings(raw: unknown, nav: string | undefined): Settings {
     mode: pick(o.mode, MENU_MODES, d.mode),
     aiLevel: pick(o.aiLevel, AI_LEVELS, d.aiLevel),
     eightRules: pick(o.eightRules, EIGHT_RULES, d.eightRules),
+    orient: pick(o.orient, ORIENT_PREFS, d.orient),
   }
 }
 

@@ -175,7 +175,7 @@ describe('candidates', () => {
       }
     }
   })
-  it('8-ball on the 8 carries a call; snooker colour on carries a nomination', () => {
+  it('8-ball on the 8 carries a call; snooker colour on carries no nomination any more (P6)', () => {
     const g = openEight()
     eight(g).phase = 'groups'
     eight(g).groups = ['solids', 'stripes']
@@ -189,7 +189,8 @@ describe('candidates', () => {
     snk(s).on = 'colour'
     s.shotNo = 5
     const sc = candidates(s, { x: -0.9, y: 0.05 })
-    for (const c of sc.filter((x) => x.kind === 'pot')) expect(c.nominate).toBe(c.target)
+    expect(sc.length).toBeGreaterThan(0)
+    for (const c of sc) expect(c.nominate).toBeUndefined()
   })
   it('snooker break on shotNo 0: a slow hit on a back-row red', () => {
     const g = newGame('snooker', 1, 0)
@@ -240,14 +241,14 @@ describe('every candidate is playable', () => {
     const cs = accepts(g, { x: -0.9, y: 0 })
     for (const c of cs) expect(c.place).toEqual({ x: -0.9, y: 0 })
   })
-  it('snooker with a colour on: every candidate nominates a colour or is accepted', () => {
+  it('snooker with a colour on: every candidate is accepted without a nomination (the first colour hit counts)', () => {
     const g = newGame('snooker', 1, 0)
     snk(g).ballInHand = 'none'
     snk(g).on = 'colour'
     g.shotNo = 5
     const cs = accepts(g, { x: -0.9, y: 0.05 })
     expect(cs.some((c) => c.kind === 'safety')).toBe(true)
-    for (const c of cs) expect(c.nominate).toBe(c.target)
+    for (const c of cs) expect(c.nominate).toBeUndefined()
   })
   it('snooker opening break is accepted', () => {
     const g = newGame('snooker', 1, 0)
@@ -297,15 +298,14 @@ describe('placements', () => {
     expect(Math.min(...spots.map((q) => Math.hypot(q.x - ps[0]!.x, q.y - ps[0]!.y)))).toBeLessThan(0.01)
     expect(ps.length).toBeGreaterThan(1)
   })
-  it('snooker free ball in colours sequence: never nominates the ball on itself', () => {
+  it('snooker free ball in colours sequence: no candidate nominates anything (P6)', () => {
     const g = newGame('snooker', 1, 0)
     g.shotNo = 10
     for (const b of g.world.balls) if (b.id >= 1 && b.id <= 15) b.potted = true
     g.rules = { ...(g.rules as SnookerState), on: 16, freeBall: true, ballInHand: 'none' }
     const cs = candidates(g, cueOf(g))
     expect(cs.length).toBeGreaterThan(0)
-    expect(cs.some((c) => c.nominate === 16)).toBe(false)
-    for (const c of cs) if (c.target === 16) expect(c.nominate).toBeUndefined()
+    for (const c of cs) expect(c.nominate).toBeUndefined()
   })
   it('no ball in hand: empty', () => {
     expect(placements(openEight())).toEqual([])

@@ -1,6 +1,7 @@
 import type { Vec2 } from '../../../shared/sim/index.ts'
 import { segmentDistance } from '../render/picking.ts'
 import { FINE, PULL_MAX } from './aim.ts'
+import { pullFullForPointer } from './pull-axis.ts'
 
 /**
  * Mouse and touch on the table. A press on the cue ball (within twice its radius on screen, at least a 44 px target)
@@ -252,8 +253,15 @@ export function bindPointer(d: PointerDeps, signal?: AbortSignal): { active(): b
     }
     if (grabsCue(p, isTouch)) {
       const ax = d.pullAxis()
-      drag = { kind: 'pull', id: e.pointerId, from: p, last: p, pull: 0, back: ax.back, pxPerM: ax.pxPerM, touch: isTouch, fine: null }
-      d.beginPull(ax.pxPerM)
+      // a touch drag adapts its full pull distance to the room the finger has towards the screen edge along the cue's
+      // backward axis, so even a cue pointing out of the screen can be pulled to 100 %; a mouse keeps the fixed mapping
+      let pxPerM = ax.pxPerM
+      if (isTouch) {
+        const full = pullFullForPointer(p, ax.back, window.innerWidth, window.innerHeight, ax.pxPerM * PULL_MAX)
+        pxPerM = full / PULL_MAX
+      }
+      drag = { kind: 'pull', id: e.pointerId, from: p, last: p, pull: 0, back: ax.back, pxPerM, touch: isTouch, fine: null }
+      d.beginPull(pxPerM)
       if (isTouch) haptic(6)
     } else drag = { kind: 'turn', id: e.pointerId, last: p, lastT: e.timeStamp || performance.now(), lastCloth: d.cloth(e), touch: isTouch }
     if (ball !== null) {

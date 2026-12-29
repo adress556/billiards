@@ -1,5 +1,5 @@
 import { Vector3, type PerspectiveCamera } from 'three'
-import type { SimEvent, Table, Vec2 } from '../../../shared/sim/index.ts'
+import { cueLaunchDir, type SimEvent, type Table, type Vec2 } from '../../../shared/sim/index.ts'
 import { gameHash, legalTargetBalls, needsCall, needsNomination, rollMiscue, type EightRules, type Game, type GameKind, type PlayInput, type PlayResult, type Player, type PotEntry } from '../../../shared/game/index.ts'
 import type { AiLevel } from '../../../shared/ai/index.ts'
 import { AiTurn, MIN_THINK, type AiAction, type AiThinker } from '../game/ai-turn.ts'
@@ -13,7 +13,7 @@ import { freeSpot, placeOk, pocketOrder, type Zone } from '../game/placement.ts'
 import { confirmEnabled, placeRelease } from '../game/place-confirm.ts'
 import { TrainingController, type TrainRunner } from '../game/training.ts'
 import { returnOrder } from '../game/return-order.ts'
-import { Aim, aimToShot, CANCEL_PULL, COMPUTER, defaultAim, ELEV_MAX, padPercent, padPullNext, PlayerAims, minElevation, PULL_MAX, PullGesture, REST_GAP, SPIN_MAX, tapGuard } from '../input/aim.ts'
+import { Aim, aimToShot, CANCEL_PULL, COMPUTER, defaultAim, ELEV_MAX, padPercent, padPullNext, PlayerAims, minElevation, POWER_MAX, power, PULL_MAX, PullGesture, REST_GAP, SPIN_MAX, tapGuard } from '../input/aim.ts'
 import { pullAxisFor } from '../input/pull-axis.ts'
 import { pollGamepads } from '../input/gamepad.ts'
 import { mergeIntents, type Intents } from '../input/intents.ts'
@@ -323,9 +323,12 @@ export function createSession(d: SessionDeps) {
     const balls = w.balls.map((b) => (b.id === 0 ? { ...b, p: { x: p.x, y: p.y }, z: 0, potted: false } : b))
     const wasBlocked = aim.blocked
     aim.setMin(minElevation({ ...w, balls }, 0, s.dir, undefined, { a: s.a, b: s.b }))
-    const c = firstContact({ balls }, table, 0, s.dir, p)
+    // the cue ball leaves along the squirted direction when side spin is applied (the same formula as strikeCue)
+    const launch = cueLaunchDir(s.dir, s.a)
+    const c = firstContact({ balls }, table, 0, launch, p)
     contact = c
-    guide = { from: { x: p.x, y: p.y }, lines: guideLines(p, c, s.dir), ghost: c?.kind === 'ball' ? c.ghost : null }
+    const pw = Math.min(1, Math.max(0.25, power(aim.state.pull) / POWER_MAX))
+    guide = { from: { x: p.x, y: p.y }, lines: guideLines(p, c, launch, 3, { table, b: s.b, power: pw }), ghost: c?.kind === 'ball' ? c.ghost : null }
     if (aim.blocked && !wasBlocked && canAim()) d.note('cueBlocked')
     // what the aim camera keeps clear of the HUD: the ghost ball and the object ball (debug &oldaim=1: the old fixed pose)
     rig.aim(p, s.dir, s.elev, d.oldAim ? undefined : c?.kind === 'ball' ? [c.ghost, c.ball] : [])
@@ -808,8 +811,8 @@ export function createSession(d: SessionDeps) {
     const { toButt } = cueAxis(view(0), table.R)
     const a = toScreen(canvas, camera, c)
     const b = toScreen(canvas, camera, c.clone().addScaledVector(toButt, 0.1))
-    // fixed screen mapping (short side × 0.38, 120–260 px for a full pull), independent of camera zoom; only the
-    // screen-space direction of the cue's butt comes from the projection
+    // fixed screen mapping (short side × 0.50, 160–340 px for a full pull), independent of camera zoom; only the
+    // screen-space direction of the cue's butt comes from the projection (touch drags adapt the distance per drag)
     return pullAxisFor({ x: b.x - a.x, y: b.y - a.y }, window.innerWidth, window.innerHeight)
   }
 

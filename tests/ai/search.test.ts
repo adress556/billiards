@@ -245,7 +245,7 @@ describe('chooseShot', () => {
   )
 
   it(
-    '8-ball with the 8 on carries a call; snooker with a colour on carries a nomination',
+    '8-ball with the 8 on carries a call; snooker with a colour on carries no nomination (P6)',
     () => {
       const g = groupsGame({ 8: { x: 0.3, y: 0.1 }, 9: { x: -0.8, y: -0.4 } }, { x: -0.3, y: 0 })
       const res = chooseShot(g, 0, 2)
@@ -261,9 +261,7 @@ describe('chooseShot', () => {
       s.world.balls[0]!.p = { x: -0.9, y: 0.05 }
       s.shotNo = 5
       const rs = chooseShot(s, 0, 2)
-      expect(Number.isInteger(rs.input.nominate)).toBe(true)
-      expect(rs.input.nominate).toBeGreaterThanOrEqual(16)
-      expect(rs.input.nominate).toBeLessThanOrEqual(21)
+      expect(rs.input.nominate).toBeUndefined()
       expect(play(structuredClone(s), rs.input).ok).toBe(true)
     },
     SLOW,

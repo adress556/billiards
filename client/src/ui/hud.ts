@@ -17,7 +17,13 @@ export type HudModel = {
   players: [PlayerView, PlayerView]
   /** `rules`: the 8-ball rules (the scoreboard names the pub variant, WPA is the default and stays unnamed). */
   eight?: { breakShot: boolean; open: boolean; rules: EightRules }
-  snooker?: { breakPoints: number; remaining: number; on: SnookerOn; freeBall: boolean }
+  /**
+   * Snooker: the break (points of the current run), points still on the table (`remaining`, the standard maximum:
+   * 8 per red + colours + 7 for a colour on), reds still on the table (`redsLeft`), the ball on, a free ball, the
+   * score gap (`diff`, 0 when level) and who leads (`leader`, null when level). `overcooked`: the leader is more
+   * than `remaining` points ahead, so the frame can no longer be won on points alone.
+   */
+  snooker?: { breakPoints: number; remaining: number; redsLeft: number; on: SnookerOn; freeBall: boolean; diff: number; leader: Player | null; overcooked: boolean }
   ballInHand: 'kitchen' | 'd' | 'anywhere' | null
   over: { winner: Player; name: string } | null
 }
@@ -55,7 +61,22 @@ export function hudModel(o: { mode: 'match' | 'training'; game: Game; names: [st
   }
   const m: HudModel = { mode: 'match', kind: g.kind, players: [player(0), player(1)], ballInHand: r.ballInHand === 'none' ? null : r.ballInHand, over }
   if (r.kind === '8ball') m.eight = { breakShot: r.phase === 'break', open: r.groups[0] === null, rules: eightRulesOf(r) }
-  else m.snooker = { breakPoints: r.breakPoints, remaining: pointsRemaining(r, g.world), on: r.on, freeBall: r.freeBall }
+  else {
+    const remaining = pointsRemaining(r, g.world)
+    const redsLeft = g.world.balls.filter((b) => b.id >= 1 && b.id <= 15 && !b.potted).length
+    const diff = Math.abs(r.scores[0] - r.scores[1])
+    const leader = r.scores[0] === r.scores[1] ? null : r.scores[0] > r.scores[1] ? 0 : 1
+    m.snooker = {
+      breakPoints: r.breakPoints,
+      remaining,
+      redsLeft,
+      on: r.on,
+      freeBall: r.freeBall,
+      diff,
+      leader,
+      overcooked: leader !== null && diff > remaining,
+    }
+  }
   return m
 }
 
@@ -187,14 +208,22 @@ export function createScoreboard(root: HTMLElement): { render(m: HudModel | null
       }
       el.append(top)
       if (m.kind === 'snooker') {
-        // the score and the tray share a row: the card keeps its height
+        // the score and the tray share a row: the card keeps its height; the leader's gap sits next to the score
         const line = document.createElement('div')
         line.className = 'sb-line'
         const sc = document.createElement('span')
         sc.className = 'sb-score'
         sc.textContent = String(p.score ?? 0)
         sc.setAttribute('aria-label', `${t('hud.points')}: ${p.score ?? 0}`)
-        line.append(sc, trayEl('snooker', p.tray ?? []))
+        line.append(sc)
+        if (m.snooker && m.snooker.leader === i && m.snooker.diff > 0) {
+          const lead = document.createElement('span')
+          lead.className = 'sb-lead'
+          lead.textContent = `+${m.snooker.diff}`
+          lead.setAttribute('aria-label', tf('hud.diff', { n: m.snooker.diff }))
+          line.append(lead)
+        }
+        line.append(trayEl('snooker', p.tray ?? []))
         el.append(line)
       } else {
         const g = document.createElement('div')
@@ -214,23 +243,34 @@ export function createScoreboard(root: HTMLElement): { render(m: HudModel | null
     mid.className = 'sb-mid'
     if (m.snooker) {
       const s = m.snooker
-      const line = (k: Key, v: string, cls = '') => {
+      const stat = (label: string, value: string, cls = '') => {
         const d = document.createElement('div')
-        d.className = `sb-stat ${cls}`
+        d.className = `sb-stat ${cls}`.trim()
         const a = document.createElement('span')
-        a.textContent = t(k)
+        a.textContent = label
         const b = document.createElement('b')
-        b.textContent = v
+        b.textContent = value
         d.append(a, b)
         return d
       }
-      const onEl = line(s.freeBall ? 'hud.freeBall' : 'hud.on', onText(s.on), 'on')
+      const onEl = stat(t(s.freeBall ? 'hud.freeBall' : 'hud.on'), onText(s.on), 'on')
       if (typeof s.on === 'number' || s.on === 'red') onEl.querySelector('b')!.prepend(ballIcon('snooker', s.on === 'red' ? 1 : s.on))
-      mid.append(line('hud.break', String(s.breakPoints)), onEl)
-      const rem = document.createElement('div')
-      rem.className = 'sb-rem'
-      rem.textContent = tf('hud.remaining', { n: s.remaining })
-      mid.append(rem)
+      const top = document.createElement('div')
+      top.className = 'sb-stats'
+      top.append(stat(t('hud.break'), String(s.breakPoints), 'brk'), onEl)
+      const foot = document.createElement('div')
+      foot.className = 'sb-snooker-foot'
+      const pts = document.createElement('span')
+      pts.className = 'sb-rem sb-points'
+      pts.textContent = tf('hud.pointsLeft', { n: s.remaining })
+      const reds = document.createElement('span')
+      reds.className = 'sb-rem sb-reds'
+      reds.textContent = tf('hud.redsLeft', { n: s.redsLeft })
+      const state = document.createElement('span')
+      state.className = `sb-status ${s.overcooked ? 'over' : 'open'}`
+      state.textContent = t(s.overcooked ? 'hud.overcooked' : 'hud.notOvercooked')
+      foot.append(pts, reds, state)
+      mid.append(top, foot)
     } else if (m.eight) {
       const d = document.createElement('div')
       d.className = 'sb-state'

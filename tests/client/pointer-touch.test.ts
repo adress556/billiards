@@ -8,12 +8,16 @@ const ev = (type: string, x: number, y: number, id: number, pointerType = 'touch
   Object.assign(new Event(type, { cancelable: true }), { clientX: x, clientY: y, pointerId: id, pointerType, button: 0, altKey: false, shiftKey: false }) as Ev
 
 describe('touch: pull at the cue ball, a resting second finger for fine', () => {
-  let win: EventTarget & { setTimeout: typeof setTimeout; clearTimeout: typeof clearTimeout }
+  // A full touch pull maps to 340 screen px (the largest adaptive full distance) on a 1200×800 view.
+  const FULL_PX = 340
+  const PX_PER_M = FULL_PX / PULL_MAX
+  const pxToM = (px: number) => px / PX_PER_M
+  let win: EventTarget & { setTimeout: typeof setTimeout; clearTimeout: typeof clearTimeout; innerWidth: number; innerHeight: number }
   beforeEach(() => {
     // looked up at call time, so vi.useFakeTimers() reaches the pointer's long-press timers
     const st = ((f: () => void, ms?: number) => setTimeout(f, ms)) as unknown as typeof setTimeout
     const ct = ((h: ReturnType<typeof setTimeout>) => clearTimeout(h)) as typeof clearTimeout
-    win = Object.assign(new EventTarget(), { setTimeout: st, clearTimeout: ct })
+    win = Object.assign(new EventTarget(), { setTimeout: st, clearTimeout: ct, innerWidth: 1200, innerHeight: 800 })
     vi.stubGlobal('window', win)
     vi.stubGlobal('navigator', { vibrate: () => true })
   })
@@ -31,7 +35,7 @@ describe('touch: pull at the cue ball, a resting second finger for fine', () => 
       aimCam: () => true,
       cueBall: () => ({ x: 200, y: 200, r: 10 }),
       cueOnScreen: () => cue,
-      pullAxis: () => ({ back: { x: 0, y: 1 }, pxPerM: 200 }),
+      pullAxis: () => ({ back: { x: 0, y: 1 }, pxPerM: PX_PER_M }),
       cloth: () => null,
       cueSim: () => ({ x: 0, y: 0 }),
       keysBusy: () => false,
@@ -56,7 +60,7 @@ describe('touch: pull at the cue ball, a resting second finger for fine', () => 
     move(200, 240, 1)
     up(200, 240, 1)
     expect(log.begins).toBe(1)
-    expect(log.pulls.at(-1)).toBeCloseTo(0.2, 9)
+    expect(log.pulls.at(-1)).toBeCloseTo(pxToM(40), 9)
     expect(log.releases).toEqual([true])
     expect(log.turns).toEqual([])
   })
@@ -79,14 +83,15 @@ describe('touch: pull at the cue ball, a resting second finger for fine', () => 
     const { log, down, move, up } = setup()
     down(200, 200, 1)
     move(200, 240, 1)
-    expect(log.pulls.at(-1)).toBeCloseTo(0.2, 9)
+    expect(log.pulls.at(-1)).toBeCloseTo(pxToM(40), 9)
     down(50, 50, 2)
+    const finePull = pxToM(40) + pxToM(100) * FINE
     move(200, 340, 1)
-    expect(log.pulls.at(-1)).toBeCloseTo(0.2 + 0.5 * FINE, 9)
+    expect(log.pulls.at(-1)).toBeCloseTo(finePull, 9)
     up(50, 50, 2)
-    expect(log.pulls.at(-1)).toBeCloseTo(0.2 + 0.5 * FINE, 9)
+    expect(log.pulls.at(-1)).toBeCloseTo(finePull, 9)
     move(200, 350, 1)
-    expect(log.pulls.at(-1)).toBeCloseTo(Math.min(PULL_MAX, 0.25 + 0.05), 9)
+    expect(log.pulls.at(-1)).toBeCloseTo(Math.min(PULL_MAX, finePull + pxToM(10)), 9)
     up(200, 350, 1)
     expect(log.releases).toEqual([true])
     expect(log.turns).toEqual([])

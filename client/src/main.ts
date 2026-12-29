@@ -1,7 +1,7 @@
 import { Color, PerspectiveCamera, Scene } from 'three'
 import { advance, type Clock } from './clock.ts'
 import { currentLang, setLang, t } from './i18n.ts'
-import { CAM_MODES, isSpectator } from './render/camera.ts'
+import { CAM_MODES, isSpectator, type CamMode } from './render/camera.ts'
 import { readParams, GUIDE_LEVELS, type GuideLevel } from './params.ts'
 import { updateLamp } from './render/lighting.ts'
 import { roomFadeMaterials, updateRoomOccluders } from './render/room-fade.ts'
@@ -47,7 +47,7 @@ import { controlsTourDialog, pickDevice, tourSeen } from './ui/controls-tour.ts'
 import { guideDialog } from './ui/guide.ts'
 import { topModal } from './ui/dialogs.ts'
 import { setLegalIntercept } from './ui/legal.ts'
-import { createRotateHint } from './ui/rotate-hint.ts'
+import { currentOrientation, createRotateHint, nextOrientation } from './ui/rotate-hint.ts'
 
 // Thin wiring. The parts: app/ (renderer, the table scene per game, stage per quality level, fixed views, the session =
 // demo or game, the flow = menus, dialogs, scoreboard, HUD, context loss, debug hooks), game/ (strokes: rules or
@@ -55,6 +55,8 @@ import { createRotateHint } from './ui/rotate-hint.ts'
 /** The build version (the same value as net/version.ts baked by Vite; kept local so the offline build bundles no net module). */
 const BUILD: string = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev'
 const settings = loadSettings()
+/** The settings as last applied (the sound button reads them; `flow` applies every change live). */
+let liveSettings = settings
 setLang(settings.lang)
 const syncTheme = (loc: typeof settings.location) => {
   document.documentElement.dataset.location = loc
@@ -170,6 +172,7 @@ const hudHidden = view !== null || params.get('hud') === '0'
 /** The start menu waits over the table (no input on it) until a game is chosen. */
 let menuUp = !direct && !hudHidden
 const rotateHint = isNativeApp ? null : createRotateHint({ menuOpen: () => menuUp })
+rotateHint?.setPref(settings.orient)
 /**
  * The installable app (app/pwa.ts): the service worker (built game only; debug `&nosw=1` skips it — the offline check's
  * broken variant), the online/offline flag for the start menu, and the quiet update toast. The toast shows only at
@@ -297,13 +300,16 @@ function showBalls(b: BallSet, step: number): void {
 }
 showBalls(stage().balls, 0)
 
-function cycleCam(): void {
+function setChosenCam(m: CamMode): void {
   if (view !== null) return
-  vw.chosen = CAM_MODES[(CAM_MODES.indexOf(vw.chosen) + 1) % CAM_MODES.length]!
+  vw.chosen = m
   // the choice holds during a stroke too (the aim camera rises behind it); a replay keeps its tv camera
   if (!host.session.replaying && !host.session.watchingOpponent()) setCam(vw.chosen)
   hud.update()
   flow.cameraUsed(vw.chosen)
+}
+function cycleCam(): void {
+  setChosenCam(CAM_MODES[(CAM_MODES.indexOf(vw.chosen) + 1) % CAM_MODES.length]!)
 }
 const blocked = () => menuUp || modalOpen() || nativePaused
 /** The first game started from the start menu: the controls help opens once by itself (`started`). */
@@ -323,7 +329,12 @@ function openTour(): void {
 let padState: (() => { vendor: PadVendor; used: boolean; connected?: boolean }) | null = null
 const hud = createHud({
   pad: () => padState?.() ?? null,
-  hidden: hudHidden, chosenCam: () => vw.chosen, cycleCam, guideLevel: () => guideLevel,
+  hidden: hudHidden, chosenCam: () => vw.chosen, chooseCam: setChosenCam,
+  sound: () => liveSettings.sound, toggleSound: () => flow.toggleSound(),
+  // the orientation button exists on touch devices only (desktop hides it)
+  orientation: () => (matchMedia('(pointer: coarse)').matches ? currentOrientation(window.innerWidth, window.innerHeight) : null),
+  toggleOrientation: () => toggleOrientation(),
+  guideLevel: () => guideLevel,
   menu: () => flow.pause(), undo: () => host.session.undo(), rerack: () => host.session.rerack(), replace: () => host.session.replace(),
   help: () => openTour(),
   recall: () => host.session.recall(), replay: () => host.session.toggleReplay(),
@@ -372,8 +383,10 @@ const flow = createFlow({
     host.setGame(host.ts.kind, 'match')
   },
   apply(s, prev) {
+    liveSettings = s
     if (s.lang !== prev.lang) setLang(s.lang)
     if (s.guides !== prev.guides) guideLevel = s.guides
+    if (s.orient !== prev.orient) rotateHint?.setPref(s.orient)
     if (s.location !== prev.location) {
       syncTheme(s.location)
       host.setLocation(s.location)
@@ -387,6 +400,19 @@ const flow = createFlow({
   menuOpen: () => menuUp,
   tour: () => openTour(),
 })
+/** The orientation button: asks for the other orientation, saves the choice; an unsupported browser gets a note. */
+function toggleOrientation(): void {
+  if (blocked() || !rotateHint) return
+  const target = nextOrientation(currentOrientation(window.innerWidth, window.innerHeight))
+  flow.setOrient(target)
+  void rotateHint.request(target).then((ok) => {
+    if (!ok) note('orientUnsupported')
+    hud.update()
+  })
+}
+// the camera menu's orientation/current mode follows a rotation or window resize
+window.addEventListener('resize', () => hud.update())
+window.addEventListener('orientationchange', () => hud.update())
 const canPersist = view === null && !direct && !hudHidden && !demo && params.get('debug') !== '1'
 function persistNow(): void {
   if (!canPersist) return

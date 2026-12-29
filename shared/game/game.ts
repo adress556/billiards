@@ -287,9 +287,11 @@ export function needsCall(g: Game): boolean {
 }
 
 /**
- * Snooker: the shooter should nominate a colour (`nominate`) — a colour is on after a red, or
- * he plays a free ball. Without nomination the first colour contacted counts as nominated.
+ * Snooker: no nomination is asked for any more (P6). With a colour on, the first colour contacted is the
+ * ball on (simultaneous first contact: any tied colour, see judgeSnooker); on a free ball the first colour
+ * contacted that is not on. `shot.nominate` is still accepted by `play` and honoured by the judge for old
+ * recordings and debug input, but no UI, controller or AI produces it.
  */
-export function needsNomination(r: EightState | SnookerState): boolean {
-  return r.kind === 'snooker' && r.phase !== 'decision' && r.phase !== 'over' && (r.on === 'colour' || r.freeBall)
+export function needsNomination(_r: EightState | SnookerState): boolean {
+  return false
 }

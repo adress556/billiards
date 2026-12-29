@@ -540,11 +540,11 @@ describe('Fix-Welle Schritt 3: Helfer', () => {
     expect(gameHash(g)).toBe(h)
     expect(needsCall(newGame('snooker', 1, 0))).toBe(false)
   })
-  it('needsNomination: Farbe on oder Free Ball', () => {
+  it('needsNomination: snooker never asks for a colour any more (P6), 8-ball never did', () => {
     const r = newGame('snooker', 1, 0).rules as SnookerState
     expect(needsNomination(r)).toBe(false)
-    expect(needsNomination({ ...r, on: 'colour' })).toBe(true)
-    expect(needsNomination({ ...r, freeBall: true })).toBe(true)
+    expect(needsNomination({ ...r, on: 'colour' })).toBe(false)
+    expect(needsNomination({ ...r, freeBall: true })).toBe(false)
     expect(needsNomination({ ...r, on: 16 })).toBe(false)
     expect(needsNomination(newGame('8ball', 1, 0).rules)).toBe(false)
   })

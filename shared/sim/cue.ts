@@ -71,6 +71,37 @@ const MIS_CURVE: readonly (readonly [number, number])[] = [
  * 60 % at the 0.60 rim (at full power). The power factor runs from 0.5 (no power) to 1.0 (full `POWER_MAX`), so
  * a soft stroke is less likely to miscue at the same offset.
  */
+/**
+ * Spin effect multiplier for a tip offset of norm `√(a² + b²)` (in R) and cue tip speed `power` (m/s):
+ * inside the safe zone (0…0.50) it rises linearly from 0.85 (centre) to 1.00 (safe edge); in the outer risk
+ * band (0.50…0.60) from 1.00 to 1.25 (stronger, capped at 1.25); times the power factor 0.85 + 0.30·(power/POWER_MAX)
+ * (soft 0.85, half 1.00, full 1.15). Total clamped to [0.7, 1.45]. Pure and monotone non-decreasing in both.
+ */
+export function spinEffect(norm: number, power: number): number {
+  const n = Number.isFinite(norm) ? Math.max(0, norm) : 0
+  const region = n <= 0.5 ? 0.85 + 0.15 * (n / 0.5) : n < 0.6 ? 1 + 0.25 * ((n - 0.5) / 0.1) : 1.25
+  const p = Number.isFinite(power) ? clamp(power / POWER_MAX, 0, 1) : 0
+  return clamp(region * (0.85 + 0.3 * p), 0.7, 1.45)
+}
+
+/**
+ * The cue ball's initial horizontal direction after the tip's squirt: `dir` (any non-zero vector) turned away
+ * from the hit side by `CUE.squirt · a` (a clamped to ±0.6). The one source for `strikeCue` and the aim guide.
+ */
+export function cueLaunchDir(dir: Vec2, a: number): Vec2 {
+  const l = Math.sqrt(dir.x * dir.x + dir.y * dir.y)
+  if (!(Number.isFinite(l) && l > 0)) return { x: dir.x, y: dir.y }
+  const dx = dir.x / l
+  const dy = dir.y / l
+  const aa = Number.isFinite(a) ? clamp(a, -0.6, 0.6) : 0
+  const rgtX = dy
+  const rgtY = -dx
+  const sx = dx - CUE.squirt * aa * rgtX
+  const sy = dy - CUE.squirt * aa * rgtY
+  const sl = Math.sqrt(sx * sx + sy * sy)
+  return { x: sx / sl, y: sy / sl }
+}
+
 export function miscueChance(norm: number, power: number): number {
   const n = Number.isFinite(norm) ? Math.max(0, norm) : 0
   let base = MIS_CURVE[MIS_CURVE.length - 1]![1]
@@ -119,6 +150,7 @@ export function strikeCue(w: World, shot: Shot): { miscue: boolean; speed: numbe
   const a = clamp(shot.a, -0.6, 0.6)
   const b = clamp(shot.b, -0.6, 0.6)
   const elev = clamp(shot.elev, 0, 0.95)
+  const norm = Math.sqrt(a * a + b * b)
 
   const { R, m } = w.table
   const I = 0.4 * m * R * R
@@ -138,16 +170,12 @@ export function strikeCue(w: World, shot: Shot): { miscue: boolean; speed: numbe
   const invEff = 1 / m + (rc.x * rc.x + rc.y * rc.y + rc.z * rc.z) / I
   const P = ((1 + CUE.eTip) * power) / (1 / CUE.mass + invEff)
 
-  // horizontal velocity along d, turned by the squirt angle away from the hit side
+  // horizontal velocity along d, turned by the squirt angle away from the hit side (same source as the guide)
   const vh = (P * cosE) / m
-  let sx = dx - CUE.squirt * a * rgt.x
-  let sy = dy - CUE.squirt * a * rgt.y
-  const sl = Math.sqrt(sx * sx + sy * sy)
-  sx /= sl
-  sy /= sl
-  let vx = vh * sx
-  let vy = vh * sy
-  const k = (P / I) * SPIN_CALIBRATION
+  const launch = cueLaunchDir(dir, a)
+  let vx = vh * launch.x
+  let vy = vh * launch.y
+  const k = (P / I) * SPIN_CALIBRATION * spinEffect(norm, power)
   let wx = k * rc.x
   let wy = k * rc.y
   let wz = k * rc.z
@@ -170,7 +198,6 @@ export function strikeCue(w: World, shot: Shot): { miscue: boolean; speed: numbe
     wy -= (R * fx) / I
   }
 
-  const norm = Math.sqrt(a * a + b * b)
   let miscue: boolean
   if (typeof shot.miscue === 'boolean') miscue = shot.miscue
   else if (typeof shot.miscueRoll === 'number' && Number.isFinite(shot.miscueRoll)) miscue = shot.miscueRoll < miscueChance(norm, power)

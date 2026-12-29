@@ -53,7 +53,9 @@ describe('ShotController phases', () => {
     const s = new ShotController('snooker', 1, new SyncRunner())
     s.game.rules = { ...s.game.rules, on: 'colour', ballInHand: 'none' } as Game['rules']
     ball(s.game, 0).potted = false
-    expect(s.phase).toBe('nominate')
+    // P6: a colour on needs no nomination: straight to aim, and the input carries no nominate
+    expect(s.phase).toBe('aim')
+    expect(s.inputFor(shot).nominate).toBeUndefined()
   })
   it('a strike while one is running is refused as busy; two quick strikes make exactly one stroke', async () => {
     const runner = counting()
@@ -227,21 +229,23 @@ describe('call and nomination', () => {
     c.finish()
     expect(c.call).toBeNull()
   })
-  it('nominatable colours: the colours on the table; as a free ball not the ball on', async () => {
+  it('nomination is no longer asked for: no nominatable colours, no phase, no nominate in the input', async () => {
     const { nominatable } = await import('../../client/src/game/controller.ts')
     const s = new ShotController('snooker', 1, new SyncRunner())
     expect(s.nominatable).toEqual([])
     s.game.rules = { ...s.game.rules, on: 'colour', ballInHand: 'none' } as Game['rules']
     ball(s.game, 0).potted = false
-    expect(s.nominatable).toEqual([16, 17, 18, 19, 20, 21])
-    expect(s.setNomination(1)).toBe(false) // a red is never nominated
-    expect(s.setNomination(19)).toBe(true)
     expect(s.phase).toBe('aim')
-    expect(s.inputFor(shot).nominate).toBe(19)
+    expect(s.nominatable).toEqual([])
+    expect(nominatable(s.game)).toEqual([])
+    expect(s.setNomination(19)).toBe(false)
+    expect(s.nomination).toBeNull()
+    expect(s.inputFor(shot).nominate).toBeUndefined()
     s.game.rules = { ...s.game.rules, on: 18, freeBall: true } as Game['rules']
-    expect(nominatable(s.game)).toEqual([16, 17, 19, 20, 21])
+    expect(nominatable(s.game)).toEqual([])
     s.game.rules = { ...s.game.rules, on: 'red', freeBall: true } as Game['rules']
-    expect(nominatable(s.game)).toEqual([16, 17, 18, 19, 20, 21])
+    expect(nominatable(s.game)).toEqual([])
+    expect(s.phase).toBe('aim')
   })
 })
 

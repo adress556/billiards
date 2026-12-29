@@ -160,28 +160,24 @@ describe('native-bridge (Android state synchronization & event integrity)', () =
     expect((h.last().over as { winner: string }).winner).toBe('Spieler 1')
   })
 
-  it('suppresses Snooker nomination chips and decision dialogs during playback, then displays them accurately', () => {
+  it('shows no snooker nomination chips any more (P6: nominateDue is always false)', () => {
     const g = newGame('snooker', 1, 0)
     const h = harness({
       kind: 'snooker',
       game: g,
       playing: true,
-      nominateDue: true,
-      nominatable: [16, 17, 18, 19, 20, 21],
-      nomination: 19,
+      nominateDue: false,
+      nominatable: [],
+      nomination: null,
     })
 
-    // While balls roll -> nomination chips hidden
+    // While balls roll -> no chips
     expect(h.last().nominate).toEqual([])
 
-    // Once at rest -> all 6 chips appear with exact colours & chosen flag
+    // Once at rest -> still no chips (nothing is nominated in snooker)
     h.setPlaying(false)
     h.bridge.pushNow()
-    const chips = h.last().nominate as { id: number; label: string; color: string; chosen: boolean }[]
-    expect(chips).toHaveLength(6)
-    expect(chips[0]).toEqual({ id: 16, label: 'Gelb', color: '#e8c426', chosen: false })
-    expect(chips[3]).toEqual({ id: 19, label: 'Blau', color: '#1f5bbf', chosen: true })
-    expect(chips[5]).toEqual({ id: 21, label: 'Schwarz', color: '#181818', chosen: false })
+    expect(h.last().nominate).toEqual([])
   })
 
   it('transitions cleanly between menu, online lobby (not started), playing, and shot clock', () => {
