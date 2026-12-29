@@ -101,7 +101,9 @@ function scriptedEight(seed: number) {
       continue
     }
     if (r.phase === 'break') {
-      const res = play(g, { shot: shot({ x: 1, y: 0 }, 8), place: { x: -L / 4 - 0.1, y: 0 } })
+      // P6c: with the 180 % break boost (full pull 7.2 → 12.96 m/s) the break spot / line are re-searched:
+      // seed 1 straight from the kitchen line at dy = 0.01 pots nothing and leaves the table open
+      const res = play(g, { shot: shot({ x: 1, y: 0.01 }, 7.2), place: { x: -L / 4 - 0.05, y: 0 } })
       if (!res.ok) throw new Error(res.reason)
       log.push(`break ${res.verdict.foul ?? '-'} ${res.verdict.notes.join(',')}`)
       continue
@@ -551,10 +553,11 @@ describe('Fix-Welle Schritt 3: Helfer', () => {
 })
 
 describe('Regelvariante 8-Ball (Kneipe)', () => {
-  // the break pots a stripe legally (rack seed 1, P6b physics + break boost 8 → 9 effective)
+  // the break pots a stripe legally: P6c physics + 180 % break boost (full pull 7.2 → 12.96 m/s), re-searched on
+  // seed 1: straight from the kitchen line at the centre, ball 12 drops (the P6b spot potted a different ball)
   const brk = (g: Game) => {
     const L = g.world.table.length
-    return play(g, { shot: { dir: { x: 1, y: 0.01 }, power: 8, a: 0, b: 0, elev: 0.087 }, place: { x: -L / 4 - 0.1, y: -0.05 } })
+    return play(g, { shot: { dir: { x: 1, y: 0 }, power: 7.2, a: 0, b: 0, elev: 0.087 }, place: { x: -L / 4 - 0.05, y: 0 } })
   }
   it('WPA ohne und mit expliziter Option: identischer Hash (kein neues Feld)', () => {
     const a = newGame('8ball', 5, 0)

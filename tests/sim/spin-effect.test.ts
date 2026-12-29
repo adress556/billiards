@@ -12,29 +12,38 @@ const lone = (): World => ({ table: pool, balls: [ball(0)] })
 const shot = (s: Partial<Shot>): Shot => ({ dir: { x: 1, y: 0 }, power: 4, a: 0, b: 0, elev: 0, ...s })
 
 describe('spinEffect: tip offset and power multiplier', () => {
-  it('follows the two linear branches and the power factor', () => {
+  it('follows the two linear branches and the power factor (P6c: 0.92→1.08 safe, 1.08→1.35 risk, clamp [0.75, 1.50])', () => {
     const half = POWER_MAX / 2
-    // safe zone 0..0.36: 0.85 → 1.00; risk band 0.36..0.60: 1.00 → 1.25; times 0.85 + 0.30·(power/POWER_MAX)
-    expect(spinEffect(0, half)).toBeCloseTo(0.85 * 1.0, 12)
-    expect(spinEffect(0.18, half)).toBeCloseTo(0.925 * 1.0, 12)
-    expect(spinEffect(0.36, half)).toBeCloseTo(1.0, 12)
-    expect(spinEffect(0.48, half)).toBeCloseTo(1.125, 12)
-    expect(spinEffect(0.6, half)).toBeCloseTo(1.25, 12)
-    // power factor: soft 0.85, half 1.00, full 1.15; safe-zone curve at 0.30 = 0.85 + 0.15·(0.30/0.36) = 0.975
-    const at30 = 0.85 + (0.15 * 0.3) / 0.36
+    // safe zone 0..0.36: 0.92 → 1.08; risk band 0.36..0.60: 1.08 → 1.35; times 0.85 + 0.30·(power/POWER_MAX)
+    expect(spinEffect(0, half)).toBeCloseTo(0.92 * 1.0, 12)
+    expect(spinEffect(0.18, half)).toBeCloseTo(1.0 * 1.0, 12)
+    expect(spinEffect(0.36, half)).toBeCloseTo(1.08, 12)
+    expect(spinEffect(0.48, half)).toBeCloseTo(1.215, 12)
+    expect(spinEffect(0.6, half)).toBeCloseTo(1.35, 12)
+    // power factor: soft 0.85, half 1.00, full 1.15; safe-zone curve at 0.30 = 0.92 + 0.16·(0.30/0.36)
+    const at30 = 0.92 + (0.16 * 0.3) / 0.36
     expect(spinEffect(0.3, 0)).toBeCloseTo(at30 * 0.85, 12)
     expect(spinEffect(0.3, POWER_MAX)).toBeCloseTo(at30 * 1.15, 12)
     expect(spinEffect(0.3, POWER_MAX * 2)).toBeCloseTo(at30 * 1.15, 12) // clamped
-    // the whole multiplier is clamped to [0.7, 1.45] (and the formula stays inside anyway)
-    expect(spinEffect(10, POWER_MAX)).toBeCloseTo(1.25 * 1.15, 12)
-    expect(spinEffect(0, 0)).toBeCloseTo(0.85 * 0.85, 12)
-    expect(spinEffect(0, 0)).toBeGreaterThanOrEqual(0.7)
-    expect(spinEffect(10, POWER_MAX)).toBeLessThanOrEqual(1.45)
+    // the whole multiplier is clamped to [0.75, 1.50]: the rim at full power would be 1.35 × 1.15 = 1.5525
+    expect(spinEffect(10, POWER_MAX)).toBeCloseTo(1.5, 12)
+    expect(spinEffect(0, 0)).toBeCloseTo(0.92 * 0.85, 12)
+    expect(spinEffect(0, 0)).toBeGreaterThanOrEqual(0.75)
+    expect(spinEffect(10, POWER_MAX)).toBeLessThanOrEqual(1.5)
+    // P6c is stronger than P6b everywhere (old safe 0.85→1.00, risk 1.00→1.25, clamp [0.7, 1.45])
+    const old = (n: number, p: number) => {
+      const nn = Math.max(0, n)
+      const region = nn <= 0.36 ? 0.85 + 0.15 * (nn / 0.36) : nn < 0.6 ? 1 + 0.25 * ((nn - 0.36) / 0.24) : 1.25
+      return Math.min(1.45, Math.max(0.7, region * (0.85 + 0.3 * Math.min(1, Math.max(0, p / POWER_MAX)))))
+    }
+    for (const n of [0, 0.2, 0.36, 0.45, 0.6]) {
+      for (const p of [0, 3, POWER_MAX]) expect(spinEffect(n, p), `n=${n} p=${p}`).toBeGreaterThan(old(n, p) - 1e-12)
+    }
     // bad input never throws or turns NaN
-    expect(spinEffect(Number.NaN, Number.NaN)).toBeCloseTo(0.7225, 12)
-    expect(spinEffect(-5, -5)).toBeCloseTo(0.7225, 12)
+    expect(spinEffect(Number.NaN, Number.NaN)).toBeCloseTo(0.92 * 0.85, 12)
+    expect(spinEffect(-5, -5)).toBeCloseTo(0.92 * 0.85, 12)
     // a non-finite power counts as no power (centre factor 0.85), like miscueChance
-    expect(spinEffect(0.5, Number.POSITIVE_INFINITY)).toBeCloseTo((1 + 0.25 * (0.14 / 0.24)) * 0.85, 12)
+    expect(spinEffect(0.5, Number.POSITIVE_INFINITY)).toBeCloseTo((1.08 + 0.27 * (0.14 / 0.24)) * 0.85, 12)
   })
   it('is monotone non-decreasing in the offset and in the power', () => {
     for (const p of [0, 1, POWER_MAX / 2, POWER_MAX]) {

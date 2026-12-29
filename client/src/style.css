@@ -553,23 +553,24 @@ legend { padding: 0; margin-bottom: var(--gap-label); font: 650 12px/1 system-ui
 /* spin disc + elevation slider, bottom right */
 #spin-ui { position: fixed; right: var(--safe-r); bottom: var(--safe-b); display: flex; align-items: flex-end; gap: 10px; padding: 10px; border-radius: 18px; background: rgba(20, 16, 12, .62); border: 1px solid rgba(241, 236, 226, .22); backdrop-filter: blur(6px); }
 #spin-ui.off { visibility: hidden; pointer-events: none; }
-#spin-disc { position: relative; width: 96px; height: 96px; padding: 0; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .35); cursor: crosshair; touch-action: none;
-  background: radial-gradient(circle at 36% 30%, #ffffff 0, #f3efe4 38%, #cfc8b6 78%, #a49c88 100%); box-shadow: inset 0 -6px 12px rgba(0, 0, 0, .18); }
+#spin-disc { --risk: 0; position: relative; width: 96px; height: 96px; padding: 0; border-radius: 50%; border: 1px solid rgba(92, 82, 66, .45); cursor: crosshair; touch-action: none;
+  background: radial-gradient(circle at 36% 30%, #fbf8f2 0%, #f7f4ee 34%, #e9e4da 68%, #d8d2c6 100%);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, .65), inset 0 -6px 12px rgba(80, 70, 54, .20), 0 1px 3px rgba(0, 0, 0, .35); }
 #spin-disc:focus-visible { outline: 2px solid #f0c27a; outline-offset: 3px; }
-/* the outer rim (radius = SPIN_MAX = 0.60) with a faint crosshair */
-#spin-disc .spin-ring { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; border-radius: 50%; border: 1px dashed rgba(60, 50, 40, .38); pointer-events: none; }
-#spin-disc .spin-ring::before, #spin-disc .spin-ring::after { content: ''; position: absolute; background: rgba(60, 50, 40, .24); }
-#spin-disc .spin-ring::before { left: 50%; top: 6%; bottom: 6%; width: 1px; }
-#spin-disc .spin-ring::after { top: 50%; left: 6%; right: 6%; height: 1px; }
-/* two clear layers: the inner safe zone (SPIN_SAFE_MAX = 0.36: 60 % of the disc diameter, light green with a dashed
-   rim, 0 % miscue) and the outer risk band (0.36–0.60: orange/red translucent ring with a solid outer stroke) */
-#spin-disc .spin-risk { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; box-sizing: border-box;
-  background: radial-gradient(circle closest-side, transparent 0 59.2%, rgba(226, 126, 42, .30) var(--safe, 60%), rgba(206, 62, 32, .52) 100%);
-  border: 2px solid rgba(184, 54, 26, .78); box-shadow: inset 0 0 6px rgba(170, 48, 22, .35); }
-#spin-disc .spin-safe { position: absolute; left: 50%; top: 50%; width: var(--safe, 60%); height: var(--safe, 60%); transform: translate(-50%, -50%); border-radius: 50%; box-sizing: border-box; background: radial-gradient(circle at 36% 30%, rgba(255, 255, 255, .62), rgba(196, 226, 194, .42) 62%, rgba(150, 198, 150, .34) 100%); border: 1.5px dashed rgba(50, 116, 62, .88); pointer-events: none; }
-#spin-disc.risk { box-shadow: inset 0 -6px 12px rgba(0, 0, 0, .18), 0 0 0 2px rgba(230, 92, 34, .78), 0 0 14px rgba(230, 92, 34, .38); }
-#spin-disc .spin-dot { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #c8161d; box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0, 0, 0, .5); pointer-events: none; }
-#spin-disc.risk .spin-dot { background: #ff5a1f; box-shadow: 0 0 0 2px #fff, 0 0 9px 2px rgba(255, 90, 31, .85); }
+/* P6c: no permanent red / green fill; only a faint rim glow driven by --risk (0 inside the safe circle, 1 on the rim) */
+#spin-disc::before { content: ''; position: absolute; inset: -1px; border-radius: 50%; pointer-events: none;
+  box-shadow: inset 0 0 0 2px rgba(196, 44, 30, .35), inset 0 0 9px rgba(196, 44, 30, .28), 0 0 12px rgba(206, 52, 32, .34);
+  opacity: var(--risk, 0); transition: opacity .12s linear; }
+/* the plain grey crosshair through the centre (no outer ring: the dashed safe circle below is the only ring) */
+#spin-disc .spin-ring { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; border-radius: 50%; pointer-events: none; }
+#spin-disc .spin-ring::before, #spin-disc .spin-ring::after { content: ''; position: absolute; background: rgba(70, 62, 52, .42); }
+#spin-disc .spin-ring::before { left: 50%; top: 5%; bottom: 5%; width: 1px; }
+#spin-disc .spin-ring::after { top: 50%; left: 5%; right: 5%; height: 1px; }
+/* the safe circle (SPIN_SAFE_MAX = 0.36 → 60 % of the disc diameter): a dark grey dashed ring, no fill */
+#spin-disc .spin-safe { position: absolute; left: 50%; top: 50%; width: var(--safe, 60%); height: var(--safe, 60%); transform: translate(-50%, -50%); border-radius: 50%; box-sizing: border-box; background: none; border: 1.5px dashed rgba(72, 64, 54, .66); pointer-events: none; }
+#spin-disc .spin-dot { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #c8161d; box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0, 0, 0, .5); pointer-events: none; }
+/* the dot only deepens a touch with the risk (never turns orange or glows) */
+#spin-disc .spin-dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #8f0b12; opacity: calc(var(--risk, 0) * .45); }
 #spin-ui .elev { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 44px; color: #f1ece2; font: 600 13px/1 system-ui, sans-serif; }
 #spin-ui .elev output { min-width: 3ch; text-align: center; }
 #spin-ui .elev.raised output { color: #f0c27a; }

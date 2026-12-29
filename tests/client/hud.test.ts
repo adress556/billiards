@@ -135,11 +135,11 @@ describe('camera menu (P6)', () => {
   })
 })
 
-describe('guide-length button (P6b)', () => {
+describe('guide-length button (P6c: default / long / veryLong / max)', () => {
   it('every setting has its i18n label in all three languages', () => {
-    expect(GUIDE_LENS.map((l) => GUIDE_LEN_KEY[l])).toEqual(['guideLen.short', 'guideLen.mid', 'guideLen.long', 'guideLen.auto'])
+    expect(GUIDE_LENS.map((l) => GUIDE_LEN_KEY[l])).toEqual(['guideLen.default', 'guideLen.long', 'guideLen.veryLong', 'guideLen.max'])
     setLang('zh')
-    expect(GUIDE_LENS.map((l) => t(GUIDE_LEN_KEY[l]))).toEqual(['短', '标准', '长', '自动'])
+    expect(GUIDE_LENS.map((l) => t(GUIDE_LEN_KEY[l]))).toEqual(['默认', '长', '很长', '非常长'])
     expect(t('hud.guideLen').length).toBeGreaterThan(0)
     expect(t('hud.guideLenKey').length).toBeGreaterThan(0)
     for (const l of ['de', 'en'] as const) {
@@ -155,7 +155,7 @@ describe('guide-length button (P6b)', () => {
     const btn = html.match(/<button id="gulen-btn"[^>]*>([\s\S]*?)<\/button>/)
     expect(btn).not.toBeNull()
     expect(btn![0]).toContain('class="hud-btn"')
-    expect(btn![0]).toContain('data-glen="auto"')
+    expect(btn![0]).toContain('data-glen="default"')
     expect(btn![1]).toContain('ico-glen')
     expect(btn![1]).toContain('class="label"')
     // in the top-right group, before the camera button

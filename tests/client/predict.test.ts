@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cueLaunchDir, makeTable } from '../../shared/sim/index.ts'
 import type { Vec2 } from '../../shared/sim/index.ts'
-import { BOUNCE_LEN, CUE_AFTER_LEN, GUIDE_LEN_FACTORS, OBJECT_LEN, firstContact, guideLenFactor, guideLines, guideScale } from '../../client/src/aim/predict.ts'
+import { BOUNCE_LEN, CUE_AFTER_LEN, GUIDE_DIAG_FACTORS, GUIDE_LEN_PRESETS, OBJECT_LEN, firstContact, guideLengths, guideLines, guideScale } from '../../client/src/aim/predict.ts'
 
 const table = makeTable('pool')
 const R = table.R
@@ -254,86 +254,162 @@ describe('P9 guides: side spin bends the launch line, vertical tip offset shapes
   })
 })
 
-describe('P6b guides: length button (short / standard / long / auto)', () => {
-  it('fixed factors 0.6 / 1 / 1.5; auto picks 1.3 / 1.0 / 0.7 by contact distance over the table length', () => {
-    expect(GUIDE_LEN_FACTORS).toEqual({ short: 0.6, mid: 1, long: 1.5 })
-    expect(guideLenFactor('short', null)).toBe(0.6)
-    expect(guideLenFactor('mid', null)).toBe(1)
-    expect(guideLenFactor('long', null)).toBe(1.5)
-    const c = firstContact(world(ball(0, -0.5, 0), ball(1, 0.2, R)), table, 0, X)
-    if (c?.kind !== 'ball') throw new Error()
-    const L = table.length
-    const at = (t: number) => ({ ...c, t })
-    expect(guideLenFactor('auto', at(0.24 * L), table)).toBe(1.3)
-    expect(guideLenFactor('auto', at(0.25 * L), table)).toBe(1.0) // band boundary belongs to the middle band
-    expect(guideLenFactor('auto', at(0.49 * L), table)).toBe(1.0)
-    expect(guideLenFactor('auto', at(0.5 * L), table)).toBe(0.7)
-    expect(guideLenFactor('auto', at(0.8 * L), table)).toBe(0.7)
-    // no contact / no table / bad length / bad t: standard
-    expect(guideLenFactor('auto', null, table)).toBe(1)
-    expect(guideLenFactor('auto', at(0.1 * L))).toBe(1)
-    expect(guideLenFactor('auto', at(0.1 * L), { length: 0 })).toBe(1)
-    expect(guideLenFactor('auto', at(Number.NaN), table)).toBe(1)
-    // deterministic
-    expect(guideLenFactor('auto', at(0.3 * L), table)).toBe(guideLenFactor('auto', at(0.3 * L), table))
+describe('P6c guides: length presets (default / long / veryLong / max)', () => {
+  const snooker = makeTable('snooker')
+  const diagOf = (t: { length: number; width: number }) => Math.hypot(t.length, t.width)
+  const scaleOf = (t: { length: number }) => t.length / 2.54
+
+  it('the four presets in cycle order; default keeps the old lengths (pool 0.25 / 0.25 / 0.4, snooker × length/2.54)', () => {
+    expect(GUIDE_LEN_PRESETS).toEqual(['default', 'long', 'veryLong', 'max'])
+    expect(guideLengths('default', table)).toEqual({ object: OBJECT_LEN, cueAfter: CUE_AFTER_LEN, bounce: BOUNCE_LEN, far: 3 })
+    const sc = scaleOf(snooker)
+    const sn = guideLengths('default', snooker)
+    expect(sn.object).toBeCloseTo(OBJECT_LEN * sc, 12)
+    expect(sn.cueAfter).toBeCloseTo(CUE_AFTER_LEN * sc, 12)
+    expect(sn.bounce).toBeCloseTo(BOUNCE_LEN * sc, 12)
+    // no table: the bare default constants
+    expect(guideLengths('default')).toEqual({ object: OBJECT_LEN, cueAfter: CUE_AFTER_LEN, bounce: BOUNCE_LEN, far: 3 })
+    expect(guideLengths('max')).toEqual({ object: OBJECT_LEN, cueAfter: CUE_AFTER_LEN, bounce: BOUNCE_LEN, far: 3 })
   })
-  it('lenFactor multiplies the object line, the cue-ball after line, the cushion bounce and the free line', () => {
-    const c = firstContact(world(ball(0, -0.5, 0), ball(1, 0.2, R)), table, 0, X)
-    if (c?.kind !== 'ball') throw new Error()
-    const g = (lf: number) => guideLines({ x: -0.5, y: 0 }, c, X, 3, { table, b: 0, power: 0.5, lenFactor: lf })
-    // half-ball hit at the table centre: nothing is clipped
-    const base = g(1)
-    expect(len(base.objectDir!)).toBeCloseTo(OBJECT_LEN, 9)
-    expect(len(base.cueAfter!)).toBeCloseTo(CUE_AFTER_LEN, 9)
-    for (const lf of [0.6, 1.5]) {
-      const v = g(lf)
-      expect(len(v.objectDir!)).toBeCloseTo(OBJECT_LEN * lf, 9)
-      expect(len(v.cueAfter!)).toBeCloseTo(CUE_AFTER_LEN * lf, 9)
+
+  it('long / veryLong / max reach at least diag × 0.25 / 0.40 / 0.55 on both tables; max ≥ 1.56 m (pool) and ≥ 2.2 m (snooker)', () => {
+    expect(GUIDE_DIAG_FACTORS).toEqual({ long: 0.25, veryLong: 0.4, max: 0.56 })
+    for (const [t, name] of [[table, 'pool'], [snooker, 'snooker']] as const) {
+      const diag = diagOf(t)
+      for (const [preset, factor] of [['long', 0.25], ['veryLong', 0.4], ['max', 0.55]] as const) {
+        const lens = guideLengths(preset, t)
+        for (const key of ['object', 'cueAfter', 'bounce', 'far'] as const) {
+          expect(lens[key], `${name} ${preset} ${key}`).toBeGreaterThanOrEqual(diag * factor - 1e-12)
+        }
+      }
+      // the long presets use the diagonal directly (no extra snooker scaling on top): exactly diag × factor here
+      for (const preset of ['long', 'veryLong', 'max'] as const) {
+        const lens = guideLengths(preset, t)
+        for (const key of ['object', 'cueAfter', 'bounce'] as const) {
+          expect(lens[key], `${name} ${preset} ${key}`).toBeCloseTo(diag * GUIDE_DIAG_FACTORS[preset], 12)
+        }
+      }
+      // never shorter than the default
+      const base = guideLengths('default', t)
+      for (const preset of ['long', 'veryLong', 'max'] as const) {
+        const lens = guideLengths(preset, t)
+        for (const key of ['object', 'cueAfter', 'bounce'] as const) expect(lens[key]).toBeGreaterThanOrEqual(base[key])
+      }
     }
+    expect(guideLengths('max', table).object).toBeGreaterThanOrEqual(1.56)
+    expect(guideLengths('max', snooker).object).toBeGreaterThanOrEqual(2.2)
+    expect(diagOf(table)).toBeCloseTo(2.8398, 3)
+    expect(diagOf(snooker)).toBeCloseTo(3.9874, 3)
+  })
+
+  it('guideLines uses the preset lengths for object, cue-after, cushion bounce and the free line (deterministic)', () => {
+    // straight full-ball hit on the long axis: the object line runs along +x from x = 0, nothing clips up to veryLong
+    const straight = firstContact(world(ball(0, -0.5, 0), ball(1, 0, 0)), table, 0, X)
+    if (straight?.kind !== 'ball') throw new Error()
+    for (const preset of ['default', 'long', 'veryLong'] as const) {
+      const lens = guideLengths(preset, table)
+      const v = guideLines({ x: -0.5, y: 0 }, straight, X, 3, { table, b: 0, power: 0.5, preset })
+      expect(len(v.objectDir!), preset).toBeCloseTo(lens.object, 9)
+      expect(v.cueAfter, preset).toBeUndefined() // a full-ball stun hit: the cue ball stops
+    }
+    // half-ball hit 10 cm above the axis: the cue ball leaves along the tangent down-right; default and long fit,
+    // the longer cue-after lines are cut at the rail (less than their target)
+    const from = { x: -0.5, y: 0.1 }
+    const half = firstContact(world(ball(0, from.x, from.y), ball(1, 0.2, 0.1 + R)), table, 0, X)
+    if (half?.kind !== 'ball') throw new Error()
+    for (const preset of ['default', 'long'] as const) {
+      const lens = guideLengths(preset, table)
+      const v = guideLines(from, half, X, 3, { table, b: 0, power: 0.5, preset })
+      expect(len(v.cueAfter!), preset).toBeCloseTo(lens.cueAfter, 9)
+    }
+    for (const preset of ['veryLong', 'max'] as const) {
+      const v = guideLines(from, half, X, 3, { table, b: 0, power: 0.5, preset })
+      expect(len(v.cueAfter!), preset).toBeLessThan(guideLengths(preset, table).cueAfter)
+      expect(len(v.cueAfter!), preset).toBeGreaterThan(0.25)
+    }
+    // max object line: clipped at the playable edge (hx = L/2 − R from x = 0)
+    const hx = table.length / 2 - table.R
+    const hy = table.width / 2 - table.R
+    const mx = guideLines({ x: -0.5, y: 0 }, straight, X, 3, { table, b: 0, power: 0.5, preset: 'max' })
+    expect(len(mx.objectDir!)).toBeLessThan(guideLengths('max', table).object)
+    expect(mx.objectDir!.x).toBeCloseTo(hx, 9)
+    expect(Math.abs(mx.objectDir!.y)).toBeLessThanOrEqual(hy + 1e-9)
     // cushion bounce
     const dir = { x: Math.SQRT1_2, y: Math.SQRT1_2 }
     const cc = firstContact(world(ball(0, 0, 0)), table, 0, dir)
     if (cc?.kind !== 'cushion') throw new Error()
-    const bounce = (lf: number) => {
-      const p = guideLines({ x: 0, y: 0 }, cc, dir, 3, { table, lenFactor: lf })
+    const bounce = (preset: 'default' | 'long' | 'veryLong' | 'max') => {
+      const p = guideLines({ x: 0, y: 0 }, cc, dir, 3, { table, preset })
       return len({ x: p.cuePath[2]!.x - p.cuePath[1]!.x, y: p.cuePath[2]!.y - p.cuePath[1]!.y })
     }
-    expect(bounce(1)).toBeCloseTo(BOUNCE_LEN, 9)
-    expect(bounce(0.6)).toBeCloseTo(BOUNCE_LEN * 0.6, 9)
-    expect(bounce(1.5)).toBeCloseTo(BOUNCE_LEN * 1.5, 9)
-    // free line (nothing hit): far × lenFactor (0.4 m so even the 1.5× line stays on the cloth)
-    const free = (lf: number) => guideLines({ x: 0, y: 0 }, null, X, 0.4, { table, lenFactor: lf })
-    expect(len(free(1).cuePath[1]!)).toBeCloseTo(0.4, 9)
-    expect(len(free(0.6).cuePath[1]!)).toBeCloseTo(0.4 * 0.6, 9)
-    expect(len(free(1.5).cuePath[1]!)).toBeCloseTo(0.4 * 1.5, 9)
-    // a free line that would cross the rail is still cut at the playable cloth
-    expect(len(guideLines({ x: 0, y: 0 }, null, X, 3, { table, lenFactor: 1.5 }).cuePath[1]!)).toBeCloseTo(table.length / 2 - table.R, 9)
-    // an invalid factor falls back to 1
-    expect(g(Number.NaN)).toEqual(base)
-    expect(g(0)).toEqual(base)
-    expect(g(-2)).toEqual(base)
-  })
-  it('snooker: the table scale and lenFactor multiply, and the long line still stays on the cloth', () => {
-    const snooker = makeTable('snooker')
-    const scale = guideScale(snooker)
-    const c = firstContact(world(ball(0, -0.5, 0), ball(1, 0.2, R)), snooker, 0, X)
-    if (c?.kind !== 'ball') throw new Error()
-    for (const lf of [0.6, 1, 1.5]) {
-      const g = guideLines({ x: -0.5, y: 0 }, c, X, 3, { table: snooker, b: 0, power: 1, lenFactor: lf })
-      expect(len(g.objectDir!)).toBeCloseTo(OBJECT_LEN * scale * lf, 9)
-      expect(len(g.cueAfter!)).toBeCloseTo(CUE_AFTER_LEN * scale * lf, 9)
+    expect(bounce('default')).toBeCloseTo(BOUNCE_LEN, 9)
+    expect(bounce('long')).toBeCloseTo(guideLengths('long', table).bounce, 9)
+    expect(bounce('veryLong')).toBeLessThanOrEqual(guideLengths('veryLong', table).bounce)
+    expect(bounce('veryLong')).toBeGreaterThan(bounce('long'))
+    expect(bounce('max')).toBeLessThanOrEqual(guideLengths('max', table).bounce)
+    // free line (nothing hit): the 3 m default is cut at the rail from the centre; the long presets' free target is
+    // longer than the room, so they also reach the rail; every line ends inside the playable cloth
+    for (const preset of ['default', 'long', 'veryLong', 'max'] as const) {
+      const line = guideLines({ x: 0, y: 0 }, null, X, 3, { table, preset }).cuePath[1]!
+      expect(len(line), preset).toBeCloseTo(hx, 9)
+      expect(line.x).toBeLessThanOrEqual(hx + 1e-9)
     }
+    // deterministic
+    expect(g2('veryLong')).toEqual(g2('veryLong'))
+    function g2(preset: 'veryLong') {
+      return guideLines(from, half, X, 3, { table, b: 0, power: 0.5, preset })
+    }
+  })
+
+  it('snooker: long presets take diag lengths without extra scaling, bounce long enough, everything clipped to the cloth', () => {
+    const from = { x: -0.7, y: 0.1 }
+    const straight = firstContact(world(ball(0, from.x, from.y), ball(1, 0, from.y)), snooker, 0, X)
+    if (straight?.kind !== 'ball') throw new Error()
+    // default, long and veryLong fit from the middle (object line from x = 0: veryLong 1.595 m < hx 1.758 m)
+    for (const preset of ['default', 'long', 'veryLong'] as const) {
+      const lens = guideLengths(preset, snooker)
+      const g = guideLines(from, straight, X, 3, { table: snooker, b: 0, power: 1, preset })
+      expect(len(g.objectDir!), preset).toBeCloseTo(lens.object, 9)
+    }
+    // half-ball hit, default and long cue-after fit; longer ones clip
+    const half = firstContact(world(ball(0, from.x, from.y), ball(1, 0, 0.1 + R)), snooker, 0, X)
+    if (half?.kind !== 'ball') throw new Error()
+    for (const preset of ['default', 'long'] as const) {
+      const lens = guideLengths(preset, snooker)
+      const g = guideLines(from, half, X, 3, { table: snooker, b: 0, power: 1, preset })
+      expect(len(g.cueAfter!), preset).toBeCloseTo(lens.cueAfter, 9)
+    }
+    // max: the 2.23 m object line is clipped at the snooker rail (hx = 1.758 m from x = 0)
+    const max = guideLines(from, straight, X, 3, { table: snooker, b: 0, power: 1, preset: 'max' })
+    expect(len(max.objectDir!)).toBeLessThan(guideLengths('max', snooker).object)
+    expect(max.objectDir!.x).toBeCloseTo(snooker.length / 2 - snooker.R, 9)
     const hx = snooker.length / 2 - snooker.R
     const hy = snooker.width / 2 - snooker.R
     const dir = { x: 0.3, y: 1 }
     const near = { x: 0.5, y: hy - 0.05 } // well away from the middle pocket and the corners
     const cc = firstContact(world(ball(0, near.x, near.y)), snooker, 0, dir)
     if (cc?.kind !== 'cushion') throw new Error()
-    const g = guideLines(near, cc, dir, 3, { table: snooker, lenFactor: 1.5 })
+    const g = guideLines(near, cc, dir, 3, { table: snooker, preset: 'max' })
+    const bounce = len({ x: g.cuePath[2]!.x - g.cuePath[1]!.x, y: g.cuePath[2]!.y - g.cuePath[1]!.y })
+    expect(bounce).toBeLessThanOrEqual(guideLengths('max', snooker).bounce)
+    expect(bounce).toBeGreaterThan(1.5)
     for (const p of g.cuePath) {
       expect(Math.abs(p.x)).toBeLessThanOrEqual(hx + 1e-9)
       expect(Math.abs(p.y)).toBeLessThanOrEqual(hy + 1e-9)
     }
+    // a free line across the middle of the snooker table: visible and clipped
+    const free = guideLines({ x: 0, y: 0 }, null, { x: 1, y: 0 }, 3, { table: snooker, preset: 'veryLong' }).cuePath[1]!
+    expect(free.x).toBeCloseTo(hx, 9)
+  })
+
+  it('explicit lengths override the preset; an unknown preset falls back to default', () => {
+    const c = firstContact(world(ball(0, -0.5, 0), ball(1, 0.2, R)), table, 0, X)
+    if (c?.kind !== 'ball') throw new Error()
+    const g = guideLines({ x: -0.5, y: 0 }, c, X, 3, { table, b: 0, power: 0.5, preset: 'long', lengths: { object: 0.5, cueAfter: 0.3 } })
+    expect(len(g.objectDir!)).toBeCloseTo(0.5, 9)
+    expect(len(g.cueAfter!)).toBeCloseTo(0.3, 9)
+    const fallback = guideLines({ x: -0.5, y: 0 }, c, X, 3, { table, b: 0, power: 0.5, preset: 'bogus' as never })
+    expect(fallback).toEqual(guideLines({ x: -0.5, y: 0 }, c, X, 3, { table, b: 0, power: 0.5, preset: 'default' }))
   })
 })
 

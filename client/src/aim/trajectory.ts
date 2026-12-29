@@ -1,5 +1,5 @@
 import type { Game } from '../../../shared/game/index.ts'
-import { simulate, strikeCue, type Ball, type Shot, type SimEvent, type Table, type Vec2, type World } from '../../../shared/sim/index.ts'
+import { STRIKE_POWER_MAX, simulate, strikeCue, type Ball, type Shot, type SimEvent, type Table, type Vec2, type World } from '../../../shared/sim/index.ts'
 import { legalTargetIds } from './snap.ts'
 
 export type ShotVerdict = 'good' | 'foul' | 'skull' | 'neutral'
@@ -163,8 +163,8 @@ export function computeTrajectory(
   if (pottedObjects.length > 0) {
     const variants: Shot[] = [
       { ...shot, power: Math.max(0.1, shot.power * (1 - PERTURB_POWER)) },
-      // the +6 % sample may exceed the 7.2 full pull by a boosted break: same 0–9 strike range as `strikeCue`
-      { ...shot, power: Math.min(9, shot.power * (1 + PERTURB_POWER)) },
+      // the +6 % sample may exceed the 7.2 full pull by a boosted break: same 0–STRIKE_POWER_MAX range as `strikeCue`
+      { ...shot, power: Math.min(STRIKE_POWER_MAX, shot.power * (1 + PERTURB_POWER)) },
       { ...shot, dir: rotateDir(shot.dir, -PERTURB_ANGLE) },
       { ...shot, dir: rotateDir(shot.dir, PERTURB_ANGLE) },
     ]

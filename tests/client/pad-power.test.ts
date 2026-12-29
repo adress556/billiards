@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { padIntents, pollGamepads, type PadLike } from '../../client/src/input/gamepad.ts'
-import { Aim, COMPUTER, PAD_PULL_DEFAULT, PAD_PULL_MIN, PAD_POWER_TIME, PAD_STEP, padPercent, padPullNext, PlayerAims, PULL_MAX } from '../../client/src/input/aim.ts'
+import { Aim, COMPUTER, displayPowerPercent, PAD_PULL_DEFAULT, PAD_PULL_MIN, PAD_POWER_TIME, PAD_STEP, padPercent, padPullNext, PlayerAims, POWER_MAX, power, PULL_MAX } from '../../client/src/input/aim.ts'
 import { PadRouter, POWER_REPEAT_AFTER, POWER_REPEAT_EVERY, type PadContext, type PadEnv } from '../../client/src/app/pad-ui.ts'
 
 type Pad = PadLike & { id: string; index: number; connected: boolean }
@@ -75,6 +75,25 @@ describe('pad power: the right stick up/down (and RB + right stick for spin)', (
     expect(padPercent(PULL_MAX * 0.604)).toBe(60)
     expect(padPercent(PAD_PULL_DEFAULT)).toBe(0)
     expect(padPercent(PAD_PULL_MIN)).toBe(3)
+  })
+  it('displayPowerPercent (P6c): effective power over POWER_MAX — 100 % at full pull, 180 % when the 8-ball break boost applies', () => {
+    expect(displayPowerPercent(0)).toBe(0)
+    expect(displayPowerPercent(-1)).toBe(0)
+    expect(displayPowerPercent(Number.NaN)).toBe(0)
+    expect(displayPowerPercent(POWER_MAX)).toBe(100)
+    expect(displayPowerPercent(POWER_MAX * 1.8)).toBe(180)
+    // monotone in the pull; the pull gesture and power(pull) are unchanged (power(0.5·PULL_MAX) still 7.2·0.5^1.05)
+    let prev = -1
+    for (let p = 0; p <= PULL_MAX; p += 0.005) {
+      const v = displayPowerPercent(power(p))
+      expect(v).toBeGreaterThanOrEqual(prev)
+      prev = v
+    }
+    expect(power(PULL_MAX)).toBeCloseTo(POWER_MAX, 12)
+    expect(displayPowerPercent(power(PULL_MAX))).toBe(100)
+    expect(displayPowerPercent(power(PULL_MAX) * 1.8)).toBe(180)
+    // the boosted scale stays proportional for smaller pulls (display only)
+    expect(displayPowerPercent(power(PULL_MAX / 2) * 1.8)).toBe(Math.round(1.8 * (power(PULL_MAX / 2) / POWER_MAX) * 100))
   })
 })
 

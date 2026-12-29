@@ -3,7 +3,7 @@ import { cueLaunchDir, type SimEvent, type Table, type Vec2 } from '../../../sha
 import { effectivePower, effectiveShot, gameHash, legalTargetBalls, needsCall, needsNomination, rollMiscue, type EightRules, type Game, type GameKind, type PlayInput, type PlayResult, type Player, type PotEntry } from '../../../shared/game/index.ts'
 import type { AiLevel } from '../../../shared/ai/index.ts'
 import { AiTurn, MIN_THINK, type AiAction, type AiThinker } from '../game/ai-turn.ts'
-import { guideLenFactor, guideLines, shotContact, type Contact, type GuideLenSetting } from '../aim/predict.ts'
+import { guideLines, shotContact, type Contact, type GuideLenSetting } from '../aim/predict.ts'
 import { computeHazardZones, computeSnapTargets, MagneticSnap, type HazardZone, type SnapTarget } from '../aim/snap.ts'
 import { computeTrajectory, type TrajectoryData } from '../aim/trajectory.ts'
 import type { GuideData } from '../render/guides.ts'
@@ -13,7 +13,7 @@ import { freeSpot, placeOk, pocketOrder, type Zone } from '../game/placement.ts'
 import { confirmEnabled, placeRelease } from '../game/place-confirm.ts'
 import { TrainingController, type TrainRunner } from '../game/training.ts'
 import { returnOrder } from '../game/return-order.ts'
-import { Aim, aimToShot, CANCEL_PULL, COMPUTER, defaultAim, ELEV_MAX, padPercent, padPullNext, PlayerAims, minElevation, POWER_MAX, power, PULL_MAX, PullGesture, REST_GAP, SPIN_MAX, tapGuard } from '../input/aim.ts'
+import { Aim, aimToShot, CANCEL_PULL, COMPUTER, defaultAim, displayPowerPercent, ELEV_MAX, padPullNext, PlayerAims, minElevation, POWER_MAX, power, PULL_MAX, PullGesture, REST_GAP, SPIN_MAX, tapGuard } from '../input/aim.ts'
 import { pullAxisFor } from '../input/pull-axis.ts'
 import { pollGamepads } from '../input/gamepad.ts'
 import { mergeIntents, type Intents } from '../input/intents.ts'
@@ -108,7 +108,7 @@ export interface SessionDeps {
   ai?: { player: Player; level: AiLevel; runner: AiThinker; remote?: boolean } | null
   /** The 8-ball rules of a match (default WPA). */
   aiLock?: boolean
-  /** Current guide-line length setting (`Settings.guideLen`); missing = `mid` (standard). */
+  /** Current guide-line length setting (`Settings.guideLen`); missing = `default`. */
   guideLen?: () => GuideLenSetting
   /** Debug only (`&aimshare=1`): one set of spin and elevation for everyone, the computer included (the e2e counter variant). */
   aimShare?: boolean
@@ -313,7 +313,8 @@ export function createSession(d: SessionDeps) {
     const liveTable = shots.game.world.table
     const key = `${shots.game.seed}:${shots.game.shotNo}:${liveTable.defects ? 1 : 0}:${call ?? 'n'}:${p.x.toFixed(4)}:${p.y.toFixed(4)}:${s.dir.x.toFixed(4)}:${s.dir.y.toFixed(4)}:${s.a.toFixed(4)}:${s.b.toFixed(4)}:${s.elev.toFixed(4)}:${pull.toFixed(4)}:${snapped ? 1 : 0}`
     if (trajCache?.key === key) return trajCache.data
-    const data = computeTrajectory(shots.game.world, liveTable, p, effectiveShot(shots.game, aimToShot({ ...s, pull })), padPercent(pull), snapped, shots.game, d.mode === 'training', call)
+    const effPower = effectivePower(shots.game, power(pull))
+    const data = computeTrajectory(shots.game.world, liveTable, p, effectiveShot(shots.game, aimToShot({ ...s, pull })), displayPowerPercent(effPower), snapped, shots.game, d.mode === 'training', call)
     trajCache = { key, data }
     return data
   }
@@ -337,8 +338,8 @@ export function createSession(d: SessionDeps) {
     const c = shotContact({ balls }, table, { dir: s.dir, power: previewPower, a: s.a, b: s.b, elev: s.elev }, p)
     contact = c
     const pw = Math.min(1, Math.max(0.25, previewPower / POWER_MAX))
-    const lf = guideLenFactor(d.guideLen?.() ?? 'mid', c, table)
-    guide = { from: { x: p.x, y: p.y }, lines: guideLines(p, c, launch, 3, { table, b: s.b, power: pw, lenFactor: lf }), ghost: c?.kind === 'ball' ? c.ghost : null }
+    const preset = d.guideLen?.() ?? 'default'
+    guide = { from: { x: p.x, y: p.y }, lines: guideLines(p, c, launch, 3, { table, b: s.b, power: pw, preset }), ghost: c?.kind === 'ball' ? c.ghost : null }
     if (aim.blocked && !wasBlocked && canAim()) d.note('cueBlocked')
     // what the aim camera keeps clear of the HUD: the ghost ball and the object ball (debug &oldaim=1: the old fixed pose)
     rig.aim(p, s.dir, s.elev, d.oldAim ? undefined : c?.kind === 'ball' ? [c.ghost, c.ball] : [])
@@ -425,7 +426,7 @@ export function createSession(d: SessionDeps) {
     const shot = aimToShot({ ...aim.state, pull })
     const g = shots.game
     // deterministic miscue roll from the fixed seed, stroke number and seat: worker, replay and re-simulation agree.
-    // The roll uses the power actually struck: the 8-ball break's +20 % is applied here as in `play`.
+    // The roll uses the power actually struck: the 8-ball break's +80 % is applied here as in `play`.
     const { miscue } = rollMiscue(g.seed, g.shotNo, g.rules.turn, shot.a, shot.b, effectivePower(g, shot.power))
     launch(shots.inputFor({ ...shot, miscue }), shownPull)
   }
@@ -1358,10 +1359,12 @@ export function createSession(d: SessionDeps) {
       listeners.add(cb)
     },
     spinMax: SPIN_MAX,
-    // the power percent shown above the spin panel: the pad's set power, else the live pull while a stroke is drawn back
+    // the power percent shown above the spin panel: the pad's set power, else the live pull while a stroke is drawn back;
+    // the effective stroke speed over POWER_MAX, so the 8-ball break shows up to 180 % and everything else 100 %
     read: () => {
-      const power = d.padPower?.() ? padPercent(aim.padPull) : aim.state.pull > 0 ? Math.round((aim.state.pull / PULL_MAX) * 100) : null
-      return { a: aim.state.a, b: aim.state.b, elev: aim.state.elev, wish: aim.wished, min: aim.min, power }
+      const pull = d.padPower?.() ? aim.padPull : aim.state.pull > 0 ? aim.state.pull : null
+      const pct = pull === null ? null : displayPowerPercent(effectivePower(shots.game, power(pull)))
+      return { a: aim.state.a, b: aim.state.b, elev: aim.state.elev, wish: aim.wished, min: aim.min, power: pct }
     },
     debugState: () => (interactive ? { ...aim.state, min: aim.min, wish: aim.wished, owner: people.owner, padPull: aim.padPull, ...pullAxis(), cueVisible: cueView() !== null, striking: strike !== null } : null),
     /**

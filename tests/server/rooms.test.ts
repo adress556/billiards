@@ -883,12 +883,13 @@ describe('rooms: 8-ball rule variant', () => {
   }
   /**
    * A break of seat 0 on seed 1 that pots stripes only (found by search; the WPA table stays open with it).
-   * Re-searched for P6b: with the livelier cushions / lower friction and the 8-ball break boost (+20 % on the first
-   * stroke, power 8 → clamped 9) the old spot y = 0.1 / dirY −0.021 no longer pots a ball (the new spot is 7 cm lower on the kitchen line, dirY −0.045).
+   * Re-searched for P6c: with the 180 % break boost (full pull 7.2 → 12.96 m/s, strike clamp 14) the P6b spot
+   * (y = 0.03, dirY −0.045, power 8 → 14 clamped) no longer pots a stripe; the new one is straight from the centre
+   * of the kitchen line (ball 12 drops, stripes assigned to seat 0).
    */
   const oneGroupBreak = () => {
     const L = newGame('8ball', SEED, 0).world.table.length
-    return { shot: { dir: { x: 1, y: -0.045 }, power: 8, a: 0, b: 0, elev: 0.087 }, place: { x: -L / 4 - 0.1, y: 0.03 } }
+    return { shot: { dir: { x: 1, y: 0 }, power: 7.2, a: 0, b: 0, elev: 0.087 }, place: { x: -L / 4 - 0.05, y: 0 } }
   }
   it('create with pub: room and start carry it to both, the game is built with it', () => {
     const { a, b } = pubPair('pub')

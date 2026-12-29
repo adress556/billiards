@@ -31,8 +31,8 @@ export const CUE = {
 }
 
 /**
- * Cue tip speed at full pull and the computer's power reference (m/s). The simulation still accepts legacy
- * strokes up to 8 m/s (see the `power` clamp in `strikeCue`).
+ * Cue tip speed at full pull and the computer's power reference (m/s). `strikeCue` accepts up to STRIKE_POWER_MAX
+ * (14 m/s) so the 8-ball break boost (+80 % → 12.96 m/s) is never cut off.
  */
 export const POWER_MAX = 7.2
 /**
@@ -44,13 +44,21 @@ export const SPIN_CALIBRATION = 0.71
 
 /**
  * Radius of the spin disc's safe zone (tip offset in ball radii): inside it a miscue has no chance and the spin
- * effect is at most 1.0; from here to the 0.60 rim the risk rises. Shared by physics, the AI and the UI.
+ * effect is at most 1.08; from here to the 0.60 rim the risk rises. Shared by physics, the AI and the UI.
  */
 export const SPIN_SAFE_MAX = 0.36
 
 /**
+ * Largest cue tip speed `strikeCue` accepts (m/s): an 8-ball break boosts the 7.2 full pull by 80 % to 12.96, so the
+ * clamp has to sit above that (14). Everything power-relative (miscue chance, spin multiplier, squirt share) still
+ * normalises by POWER_MAX and clamps to 0–1, so a boosted break is no more error-prone than a full 100 % stroke.
+ */
+export const STRIKE_POWER_MAX = 14
+
+/**
  * A cue stroke. `dir` = horizontal aim direction (normalised, must be non-zero), `power` = cue tip speed
- * (m/s, clamped to 0–9: an 8-ball break may boost the 7.2 full pull by 20 % to 8.64), `a` = sideways tip offset in R fractions (+ = right of the
+ * (m/s, clamped to 0–STRIKE_POWER_MAX = 14: an 8-ball break boosts the 7.2 full pull by 80 % to 12.96),
+ * `a` = sideways tip offset in R fractions (+ = right of the
  * aim direction), `b` = vertical tip offset (+ = above centre), both clamped to |·| ≤ 0.6,
  * `elev` = sine of the cue elevation (clamped to 0–0.95; normal strokes use 0.087 ≈ 5°).
  * `miscue` (optional) is the pre-decided outcome (a fixed-seed roll at the game layer); `miscueRoll`
@@ -80,15 +88,16 @@ const MIS_CURVE: readonly (readonly [number, number])[] = [
  */
 /**
  * Spin effect multiplier for a tip offset of norm `√(a² + b²)` (in R) and cue tip speed `power` (m/s):
- * inside the safe zone (0…SPIN_SAFE_MAX = 0.36) it rises linearly from 0.85 (centre) to 1.00 (safe edge); in the
- * outer risk band (0.36…0.60) from 1.00 to 1.25 (stronger, capped at 1.25); times the power factor 0.85 + 0.30·(power/POWER_MAX)
- * (soft 0.85, half 1.00, full 1.15). Total clamped to [0.7, 1.45]. Pure and monotone non-decreasing in both.
+ * inside the safe zone (0…SPIN_SAFE_MAX = 0.36) it rises linearly from 0.92 (centre) to 1.08 (safe edge); in the
+ * outer risk band (0.36…0.60) from 1.08 to 1.35 (stronger, capped at 1.35); times the power factor
+ * 0.85 + 0.30·(power/POWER_MAX) (soft 0.85, half 1.00, full 1.15). Total clamped to [0.75, 1.50].
+ * Pure and monotone non-decreasing in both. P6c: the safe zone is a little stronger than before (0.85–1.00 → 0.92–1.08).
  */
 export function spinEffect(norm: number, power: number): number {
   const n = Number.isFinite(norm) ? Math.max(0, norm) : 0
-  const region = n <= SPIN_SAFE_MAX ? 0.85 + 0.15 * (n / SPIN_SAFE_MAX) : n < 0.6 ? 1 + 0.25 * ((n - SPIN_SAFE_MAX) / (0.6 - SPIN_SAFE_MAX)) : 1.25
+  const region = n <= SPIN_SAFE_MAX ? 0.92 + 0.16 * (n / SPIN_SAFE_MAX) : n < 0.6 ? 1.08 + 0.27 * ((n - SPIN_SAFE_MAX) / (0.6 - SPIN_SAFE_MAX)) : 1.35
   const p = Number.isFinite(power) ? clamp(power / POWER_MAX, 0, 1) : 0
-  return clamp(region * (0.85 + 0.3 * p), 0.7, 1.45)
+  return clamp(region * (0.85 + 0.3 * p), 0.75, 1.5)
 }
 
 /**
@@ -160,7 +169,7 @@ export function strikeCue(w: World, shot: Shot): { miscue: boolean; speed: numbe
     throw new Error('shot values must be finite')
   const l = Math.sqrt(dir.x * dir.x + dir.y * dir.y)
   if (!(l > 0)) throw new Error('shot direction must be non-zero')
-  const power = clamp(shot.power, 0, 9)
+  const power = clamp(shot.power, 0, STRIKE_POWER_MAX)
   if (power === 0) return { miscue: false, speed: 0 }
   const a = clamp(shot.a, -0.6, 0.6)
   const b = clamp(shot.b, -0.6, 0.6)

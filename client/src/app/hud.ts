@@ -7,7 +7,7 @@ import { CAM_MODES, type CamMode } from '../render/camera.ts'
 
 const CAM_KEY: Record<CamMode, Key> = { aim: 'cam.aim', top: 'cam.top', tv: 'cam.tv', side: 'cam.side', far: 'cam.far', corner: 'cam.corner', end: 'cam.end' }
 const GUIDE_KEY: Record<GuideLevel, Key> = { off: 'guides.off', line: 'guides.line', ghost: 'guides.ghost' }
-export const GUIDE_LEN_KEY: Record<GuideLenSetting, Key> = { short: 'guideLen.short', mid: 'guideLen.mid', long: 'guideLen.long', auto: 'guideLen.auto' }
+export const GUIDE_LEN_KEY: Record<GuideLenSetting, Key> = { default: 'guideLen.default', long: 'guideLen.long', veryLong: 'guideLen.veryLong', max: 'guideLen.max' }
 
 /** One row of the camera menu: every camera mode in its cycling order, named and checked for the current one. */
 export type CamMenuItem = { mode: CamMode; key: Key; checked: boolean }
@@ -33,9 +33,9 @@ export interface HudOptions {
   /** The orientation button: requests the other orientation and saves the preference. */
   toggleOrientation?: () => void
   guideLevel: () => GuideLevel
-  /** Guide-line length setting (short / mid / long / auto); missing hides the button's text state default `auto`. */
+  /** Guide-line length setting (default / long / veryLong / max); missing shows `default`. */
   guideLen?: () => GuideLenSetting
-  /** The guide-length button: advances the setting (short → mid → long → auto), saved with the settings. */
+  /** The guide-length button: advances the setting (default → long → veryLong → max), saved with the settings. */
   cycleGuideLen?: () => void
   menu: () => void
   undo: () => void
@@ -261,7 +261,7 @@ export function createHud(o: HudOptions) {
       }
     }
     if (glenBtn) {
-      const cur = o.guideLen?.() ?? 'auto'
+      const cur = o.guideLen?.() ?? 'default'
       const label = t(GUIDE_LEN_KEY[cur])
       text(glenBtn.querySelector('.label')!, label)
       attr(glenBtn, 'aria-label', `${t('hud.guideLen')}: ${label}`)

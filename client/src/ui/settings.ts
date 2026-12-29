@@ -26,10 +26,10 @@ export const EIGHT_RULES: readonly EightRules[] = ['chinese', 'wpa', 'pub']
 /** Screen orientation preference: `auto` (the old default: a portrait touch phone tries landscape on Play), or a fixed choice. */
 export const ORIENT_PREFS = ['auto', 'landscape', 'portrait'] as const
 export type OrientPref = (typeof ORIENT_PREFS)[number]
-/** Aim-guide line length: short / standard / long / automatic (by contact distance). */
-export const GUIDE_LENS = ['short', 'mid', 'long', 'auto'] as const
+/** Aim-guide line length: default / long / very long / maximum (real metres from the table diagonal, see predict.ts). */
+export const GUIDE_LENS = ['default', 'long', 'veryLong', 'max'] as const
 export type GuideLen = (typeof GUIDE_LENS)[number]
-/** The next guide length in the button's cycle: short → mid → long → auto → short. */
+/** The next guide length in the button's cycle: default → long → veryLong → max → default. */
 export function nextGuideLen(cur: GuideLen): GuideLen {
   return GUIDE_LENS[(GUIDE_LENS.indexOf(cur) + 1) % GUIDE_LENS.length]!
 }
@@ -41,7 +41,7 @@ export type Settings = { quality: QualitySetting; guides: GuideLevel; guideLen: 
 export const NAME_MAX = 16
 export const SETTINGS_KEY = 'billard-settings'
 export const QUALITY_SETTINGS: readonly QualitySetting[] = ['auto', ...LEVELS]
-export const DEFAULT_SETTINGS: Settings = { quality: 'auto', guides: 'ghost', guideLen: 'auto', location: 'club', volume: 0.7, sound: true, ambience: true, lang: 'zh', names: ['', ''], mode: 'match', aiLevel: 1, eightRules: 'chinese', orient: 'auto' }
+export const DEFAULT_SETTINGS: Settings = { quality: 'auto', guides: 'ghost', guideLen: 'default', location: 'club', volume: 0.7, sound: true, ambience: true, lang: 'zh', names: ['', ''], mode: 'match', aiLevel: 1, eightRules: 'chinese', orient: 'auto' }
 
 /** A typed name, cleaned: whitespace collapsed, trimmed, at most NAME_MAX characters ("" stays ""). */
 export const cleanName = (raw: unknown): string => (typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '')

@@ -54,6 +54,15 @@ export function padPullNext(pull: number, rate: number, steps: number, fine: boo
 export function padPercent(pull: number): number {
   return Math.round((pull / PULL_MAX) * 100)
 }
+/**
+ * The power percent shown in the HUD for a stroke: the *effective* cue tip speed over POWER_MAX. A normal stroke
+ * tops out at 100 % (power(pull) / POWER_MAX); the 8-ball break first stroke is boosted ×1.8 and shows up to 180 %.
+ * Display only: the pull gesture and `power(pull)` are untouched.
+ */
+export function displayPowerPercent(effective: number): number {
+  if (!Number.isFinite(effective) || effective <= 0) return 0
+  return Math.round((effective / POWER_MAX) * 100)
+}
 export type AimState = { dir: Vec2; pull: number /* m, 0..PULL_MAX */; a: number; b: number; elev: number; fine: boolean }
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))

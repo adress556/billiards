@@ -1,11 +1,13 @@
 import { num, onLang, t, tf } from '../i18n.ts'
 import { ELEV_MAX_DEG, elevStep, elevView, SPIN_SAFE_MAX } from '../input/aim.ts'
-import { spinDotPercent, spinFromPointer } from './spin-geometry.ts'
+import { spinDotPercent, spinFromPointer, spinRisk } from './spin-geometry.ts'
 
 /**
  * The spin disc and the elevation slider (bottom right). The disc is the cue ball seen from behind: a tap or a drag
  * sets the tip position (a right, b up): the disc radius is SPIN_MAX (0.6), so the rim is 0.6 and the safe circle
- * (SPIN_SAFE_MAX = 0.50) is drawn inside; with focus the arrow keys move it and Enter centres it. The slider sets the cue elevation in degrees (0–71°, ELEV_MAX_DEG); it cannot go below the current
+ * (SPIN_SAFE_MAX = 0.36, 60 % of the diameter) is drawn inside as a dark dashed ring; with focus the arrow keys move it
+ * and Enter centres it. Inside the safe circle the disc shows no warning at all; towards the rim a CSS variable
+ * `--risk` (0…1, see `spinRisk`) fades in a light red rim glow only. The slider sets the cue elevation in degrees (0–71°, ELEV_MAX_DEG); it cannot go below the current
  * minimum (the cue has to clear a rail or a ball), and when that minimum lifts the cue the slider shows it. The thumb
  * and the label always show the elevation the stroke uses; the wish is kept by the session and comes back when the
  * minimum falls again. The ↺ button (top left of the panel) resets the spin and the elevation. Once a controller was
@@ -52,15 +54,14 @@ export function createSpinUi(root: HTMLElement, d: SpinDeps): { update(visible: 
     `${t('spin.safe')} ≤ ${SPIN_SAFE_MAX.toFixed(2)} · ${t('spin.risk')} ${SPIN_SAFE_MAX.toFixed(2)}–${d.spinMax.toFixed(2)}${risk ? ` (${t('spin.riskNow')})` : ''}`
   disc.title = `${t('spin.help')} · ${zoneText()}`
   disc.style.setProperty('--safe', `${(SPIN_SAFE_MAX / d.spinMax) * 100}%`)
+  disc.style.setProperty('--risk', '0')
   const ring = document.createElement('span')
   ring.className = 'spin-ring'
-  const risk = document.createElement('span')
-  risk.className = 'spin-risk'
   const safe = document.createElement('span')
   safe.className = 'spin-safe'
   const dot = document.createElement('span')
   dot.className = 'spin-dot'
-  disc.append(ring, risk, safe, dot)
+  disc.append(ring, safe, dot)
   const elevBox = document.createElement('label')
   elevBox.className = 'elev'
   const range = document.createElement('input')
@@ -95,7 +96,7 @@ export function createSpinUi(root: HTMLElement, d: SpinDeps): { update(visible: 
 
   // the disc: the disc radius stands for SPIN_MAX (0.6); the pointer offset maps linearly and clamps onto the rim
   // entering the outer risk band gives one light haptic tick (where supported; silent no-op elsewhere)
-  const inRisk = (a: number, b: number) => Math.hypot(a, b) > SPIN_SAFE_MAX + 1e-6
+  const inRisk = (a: number, b: number) => spinRisk(Math.hypot(a, b), d.spinMax) > 0
   let wasRisk = false
   const buzz = (ms: number) => {
     try {
@@ -172,14 +173,16 @@ export function createSpinUi(root: HTMLElement, d: SpinDeps): { update(visible: 
     const s = d.read()
     const { deg: e, minDeg: min, raised } = elevView(s.elev, s.wish, s.min)
     const pw = s.power ?? null
-    const risk = inRisk(s.a, s.b)
-    const key = `${s.a.toFixed(3)}|${s.b.toFixed(3)}|${e}|${min}|${raised}|${pw}|${risk ? 1 : 0}`
+    const riskVal = spinRisk(Math.hypot(s.a, s.b), d.spinMax)
+    const risk = riskVal > 0
+    const key = `${s.a.toFixed(3)}|${s.b.toFixed(3)}|${e}|${min}|${raised}|${pw}|${riskVal.toFixed(3)}`
     if (key === last) return
     last = key
     const at = spinDotPercent(s.a, s.b, d.spinMax)
     dot.style.left = `${at.left}%`
     dot.style.top = `${at.top}%`
     const text = spinText(s.a, s.b)
+    disc.style.setProperty('--risk', riskVal.toFixed(3))
     disc.classList.toggle('risk', risk)
     disc.dataset.zone = risk ? 'risk' : 'safe'
     disc.title = `${t('spin.help')} · ${zoneText(risk)}`

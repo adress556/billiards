@@ -72,15 +72,16 @@ describe('settings', () => {
     expect(EIGHT_RULES).toEqual(['chinese', 'wpa', 'pub'])
     for (const r of ['chinese', 'wpa', 'pub'] as const) expect(validSettings({ eightRules: r }, 'de').eightRules).toBe(r)
   })
-  it('guide length: auto by default, every value round-trips, cycles short → mid → long → auto', () => {
-    expect(DEFAULT_SETTINGS.guideLen).toBe('auto')
-    expect(GUIDE_LENS).toEqual(['short', 'mid', 'long', 'auto'])
+  it('guide length: default by default, every value round-trips, cycles default → long → veryLong → max', () => {
+    expect(DEFAULT_SETTINGS.guideLen).toBe('default')
+    expect(GUIDE_LENS).toEqual(['default', 'long', 'veryLong', 'max'])
     for (const guideLen of GUIDE_LENS) expect(validSettings({ guideLen }, 'de').guideLen).toBe(guideLen)
-    expect(validSettings({ guideLen: 'huge' }, 'de').guideLen).toBe('auto')
-    let cur = nextGuideLen('short')
+    // P6c migration: the old P6b values (short / mid / auto) and anything unknown fall back to default
+    for (const old of ['short', 'mid', 'auto', 'huge', '', null, 2]) expect(validSettings({ guideLen: old }, 'de').guideLen).toBe('default')
+    let cur = nextGuideLen('default')
     const seen = [cur]
     for (let i = 0; i < 3; i++) seen.push((cur = nextGuideLen(cur)))
-    expect(seen).toEqual(['mid', 'long', 'auto', 'short'])
+    expect(seen).toEqual(['long', 'veryLong', 'max', 'default'])
   })
   it('orientation preference: auto by default, landscape/portrait round-trip', () => {
     expect(DEFAULT_SETTINGS.orient).toBe('auto')

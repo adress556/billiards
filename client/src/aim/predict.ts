@@ -190,35 +190,55 @@ export type GuideLines = {
   cueAfter?: Vec2
 }
 
-/** Fixed guide-length multipliers (short / standard / long). */
-export const GUIDE_LEN_FACTORS = { short: 0.6, mid: 1, long: 1.5 } as const
-export type GuideLenSetting = keyof typeof GUIDE_LEN_FACTORS | 'auto'
-/** Automatic length: contact distance as a share of the table length (near → longer lines, far → shorter). */
-export const AUTO_LEN_FACTORS = { near: 1.3, mid: 1, far: 0.7 } as const
-export const AUTO_LEN_NEAR = 0.25
-export const AUTO_LEN_FAR = 0.5
+/**
+ * Guide-line length presets (P6c): default, long, very long, maximum. The long presets are defined in real metres
+ * from the table diagonal `diag = hypot(length, width)` (pool ≈ 2.84 m, snooker ≈ 3.99 m), not by a small factor:
+ *   long     → max(default, diag × 0.25)   pool ≈ 0.71 m, snooker ≈ 1.00 m
+ *   veryLong → max(default, diag × 0.40)   pool ≈ 1.14 m, snooker ≈ 1.60 m
+ *   max      → max(default, diag × 0.56)   pool ≈ 1.59 m, snooker ≈ 2.23 m (≥ diag × 0.55 / ≥ 1.56 / ≥ 2.2 m)
+ * `default` keeps the old lengths: pool 0.25 / 0.25 / 0.4 m (object / cue-after / bounce), snooker × length / 2.54.
+ * New presets use `diag` directly (no extra snooker scaling on top) so snooker lines do not overshoot; every line is
+ * still clipped to the playable cloth. Deterministic.
+ */
+export const GUIDE_LEN_PRESETS = ['default', 'long', 'veryLong', 'max'] as const
+export type GuideLenSetting = (typeof GUIDE_LEN_PRESETS)[number]
+export const GUIDE_DIAG_FACTORS = { long: 0.25, veryLong: 0.4, max: 0.56 } as const
+/** Default free line (nothing hit) in metres before the snooker scale: 3 m. */
+export const FREE_FAR = 3
+
+export type GuideLengths = { object: number; cueAfter: number; bounce: number; far: number }
 
 /**
- * The line-length multiplier for a guide length setting. Fixed settings return 0.6 / 1 / 1.5; `auto` picks by how far
- * the first contact lies along the table (`contact.t / table.length`): < 0.25 → 1.3, < 0.5 → 1.0, else 0.7. No
- * contact / no table → 1. Deterministic.
+ * The lengths (metres, before clipping) of the guide lines for a preset on a table: object line, cue-ball after
+ * line, cushion bounce and the free line (nothing hit). Default: the classic constants scaled by `guideScale`
+ * (snooker × length / 2.54). Long presets: at least `diag × 0.25 / 0.40 / 0.56` for every one of them, never less
+ * than the default. No table → the default constants (unscaled).
  */
-export function guideLenFactor(len: GuideLenSetting, contact: Contact | null, table?: { length: number }): number {
-  if (len === 'short' || len === 'mid' || len === 'long') return GUIDE_LEN_FACTORS[len]
-  if (!contact || !table || !(table.length > 0) || !Number.isFinite(contact.t)) return 1
-  const r = contact.t / table.length
-  return r < AUTO_LEN_NEAR ? AUTO_LEN_FACTORS.near : r < AUTO_LEN_FAR ? AUTO_LEN_FACTORS.mid : AUTO_LEN_FACTORS.far
+export function guideLengths(preset: GuideLenSetting, table?: Pick<Table, 'length' | 'width'>): GuideLengths {
+  const scale = table ? guideScale(table) : 1
+  const base: GuideLengths = { object: OBJECT_LEN * scale, cueAfter: CUE_AFTER_LEN * scale, bounce: BOUNCE_LEN * scale, far: FREE_FAR * scale }
+  if (preset === 'default' || !table || !(table.length > 0) || !(table.width > 0)) return base
+  const target = Math.hypot(table.length, table.width) * GUIDE_DIAG_FACTORS[preset]
+  return {
+    object: Math.max(base.object, target),
+    cueAfter: Math.max(base.cueAfter, target),
+    bounce: Math.max(base.bounce, target),
+    far: Math.max(base.far, target),
+  }
 }
 
 export type GuideOpts = {
-  /** The table: its length scales the lines (pool 1, snooker ≈ 1.405) and clips them to the playable cloth. */
+  /** The table: its length scales the default lines (pool 1, snooker ≈ 1.405), the long presets use its diagonal, and
+   * every line is clipped to the playable cloth. */
   table?: Pick<Table, 'length' | 'width' | 'R'>
   /** Vertical tip offset b (−0.6…0.6): > 0 follow, < 0 draw; shapes the cue ball's line after the hit. */
   b?: number
   /** Stroke power as a share of POWER_MAX (0…1, default 1): follow/draw grows with power. */
   power?: number
-  /** Extra length multiplier of the guide lines (`guideLenFactor`: short 0.6, standard 1, long 1.5; default 1). */
-  lenFactor?: number
+  /** Length preset (`guideLengths`): default, long, veryLong or max (missing = default). */
+  preset?: GuideLenSetting
+  /** Explicit line lengths in metres (override the preset; used by tests / callers that know their lengths). */
+  lengths?: Partial<GuideLengths>
 }
 
 /** The playable rectangle of a table for the guide's end points (ball centres stay this far inside the rails). */
@@ -245,29 +265,38 @@ function clipToCloth(start: Vec2, vec: Vec2, box: { hx: number; hy: number }): V
  * full-ball hit has none at stun. After a cushion: the mirror reflection. Lengths scale with the table length; lines
  * are clipped to the playable cloth. `contact` null (nothing hit): a straight line of `far` metres.
  */
-export function guideLines(from: Vec2, contact: Contact | null, dir: Vec2, far = 3, opts: GuideOpts = {}): GuideLines {
+export function guideLines(from: Vec2, contact: Contact | null, dir: Vec2, far = FREE_FAR, opts: GuideOpts = {}): GuideLines {
   const l = Math.hypot(dir.x, dir.y) || 1
   const d = { x: dir.x / l, y: dir.y / l }
+  const preset: GuideLenSetting = opts.preset && (GUIDE_LEN_PRESETS as readonly string[]).includes(opts.preset) ? opts.preset : 'default'
+  const presetLens = guideLengths(preset, opts.table)
   const scale = opts.table ? guideScale(opts.table) : 1
-  const lf = Number.isFinite(opts.lenFactor) && (opts.lenFactor as number) > 0 ? (opts.lenFactor as number) : 1
+  const len = (key: keyof GuideLengths, override?: number): number => {
+    if (override !== undefined && Number.isFinite(override) && override > 0) return override
+    return presetLens[key]
+  }
   const box = opts.table ? playable(opts.table) : null
   const fit = (start: Vec2, vec: Vec2): Vec2 => (box ? clipToCloth(start, vec, box) : vec)
   if (!contact) {
-    const vec = fit(from, { x: d.x * far * scale * lf, y: d.y * far * scale * lf })
+    // free line: the default scales `far` with the snooker table like before; a long preset takes at least its target
+    const freeLen = len('far', preset === 'default' ? far * scale : Math.max(far * scale, presetLens.far))
+    const vec = fit(from, { x: d.x * freeLen, y: d.y * freeLen })
     return { cuePath: [from, { x: from.x + vec.x, y: from.y + vec.y }] }
   }
   const g = contact.ghost
   if (contact.kind === 'cushion') {
     const k = 2 * (d.x * contact.normal.x + d.y * contact.normal.y)
     const r = { x: d.x - k * contact.normal.x, y: d.y - k * contact.normal.y }
-    const vec = fit(g, { x: r.x * BOUNCE_LEN * scale * lf, y: r.y * BOUNCE_LEN * scale * lf })
+    const bounce = len('bounce', opts.lengths?.bounce)
+    const vec = fit(g, { x: r.x * bounce, y: r.y * bounce })
     return { cuePath: [from, g, { x: g.x + vec.x, y: g.y + vec.y }] }
   }
   const nx = contact.ball.x - g.x
   const ny = contact.ball.y - g.y
   const nl = Math.hypot(nx, ny) || 1
   const n = { x: nx / nl, y: ny / nl }
-  const objVec = fit(contact.ball, { x: n.x * OBJECT_LEN * scale * lf, y: n.y * OBJECT_LEN * scale * lf })
+  const objectLen = len('object', opts.lengths?.object)
+  const objVec = fit(contact.ball, { x: n.x * objectLen, y: n.y * objectLen })
   const out: GuideLines = { cuePath: [from, g], objectDir: objVec }
   const k = d.x * n.x + d.y * n.y
   const tx = d.x - k * n.x
@@ -283,8 +312,9 @@ export function guideLines(from: Vec2, contact: Contact | null, dir: Vec2, far =
   const vl = Math.hypot(vx, vy)
   if (vl > 0.02) {
     // a draw trims the line a little, follow lengthens it (both with |b| and power)
-    const len = CUE_AFTER_LEN * scale * lf * Math.max(0.6, 1 + 0.25 * b * pw)
-    const vec = fit(g, { x: (vx / vl) * len, y: (vy / vl) * len })
+    const cueAfter = len('cueAfter', opts.lengths?.cueAfter)
+    const lineLen = cueAfter * Math.max(0.6, 1 + 0.25 * b * pw)
+    const vec = fit(g, { x: (vx / vl) * lineLen, y: (vy / vl) * lineLen })
     out.cueAfter = vec
   }
   return out

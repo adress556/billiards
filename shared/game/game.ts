@@ -139,15 +139,15 @@ function checkInvariant(world: World, rules: EightState | SnookerState): void {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
-/** Extra cue tip speed on the first stroke of an 8-ball break (full pull 7.2 → 8.64 m/s, +20 %). */
-export const BREAK_POWER_BOOST = 1.2
+/** Extra cue tip speed on the first stroke of an 8-ball break (full pull 7.2 → 12.96 m/s, +80 %). */
+export const BREAK_POWER_BOOST = 1.8
 
 /** True only for the opening stroke of an 8-ball frame (Chinese or WPA/pub): shot 0 in the break phase. */
 export function isEightBreak(g: Pick<Game, 'kind' | 'shotNo' | 'rules'>): boolean {
   return g.kind === '8ball' && g.shotNo === 0 && g.rules.kind === '8ball' && g.rules.phase === 'break'
 }
 
-/** The cue tip speed actually played: the shot's power, boosted by 20 % on an 8-ball break. Snooker is unchanged. */
+/** The cue tip speed actually played: the shot's power, boosted by 80 % on an 8-ball break. Snooker is unchanged. */
 export function effectivePower(g: Pick<Game, 'kind' | 'shotNo' | 'rules'>, power: number): number {
   return isEightBreak(g) ? power * BREAK_POWER_BOOST : power
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gameHash, newGame, play, type Game } from '../../shared/game/index.ts'
+import { decide, gameHash, newGame, play, type Game } from '../../shared/game/index.ts'
 import type { EightState } from '../../shared/rules/eightball.ts'
 import type { SnookerState } from '../../shared/rules/snooker.ts'
 import {
@@ -215,6 +215,12 @@ describe('chooseShot', () => {
       const p8 = newGame('8ball', 3, 0)
       const br = candidates(p8, { x: -0.8, y: 0.02 }).find((c) => c.kind === 'break')!
       expect(play(p8, { shot: br.shot, place: br.place }).ok).toBe(true)
+      // P6c: with the 180 % break the computer's straight break pots the 8-ball too; the rules offer
+      // spotEightAndShoot / reRack in the decision phase — spot it and play on, so the table is in open play below
+      if (p8.rules.phase === 'decision') {
+        expect(p8.rules.options).toContain('spotEightAndShoot')
+        expect(decide(p8, 'spotEightAndShoot').ok).toBe(true)
+      }
       const sn = newGame('snooker', 2, 0)
       const sb = candidates(sn, sn.world.balls[0]!.p).find((c) => c.kind === 'break')!
       expect(play(sn, { shot: sb.shot, place: sb.place }).ok).toBe(true)
