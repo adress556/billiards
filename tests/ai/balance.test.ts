@@ -38,10 +38,12 @@ function potRates(): number[] {
 }
 
 describe('Balance: pot set (80 seeded positions, first stroke)', () => {
-  // P6: the spin effect multiplier changes the 40-position fixed sample from P5c's 0.325 / 0.325 / 0.575 / 0.850 to
-  // 0.350 / 0.300 / 0.625 / 0.850: level 1 slipped two positions below level 0 on that small sample while the strong
-  // levels gained (a noise-sized flip, no AI parameter was touched). The sample is therefore enlarged to 80 fixed
-  // seeds (same thresholds, same seeds 1…80) rather than relaxing any threshold: 0.2625 / 0.375 / 0.6375 / 0.875.
+  // P6b retune (LEVELS angleSigma 0.015 / 0.0072 / 0.0032 / 0.0014, powerSigma 0.12 / 0.07 / 0.035 / 0.018, spinSigma
+  // 0.10 / 0.05 / 0.016 / 0.008, budget 40 / 85 / 140 / 190, samples 1–4, ease gate 0.35 / 0.22 / 0.08 / 0, safety on
+  // at every level): measured on the 80 fixed seeds 17 / 22 / 53 / 69 = 0.2125 / 0.275 / 0.6625 / 0.8625. The wider
+  // step level 1 → 2 is the difficulty gate: from level 2 the hard balls (ease < 0.22) are attempted at all; the
+  // per-group tests (`tests/ai/strength.test.ts`) show easy / medium / hard separately. The thresholds are unchanged
+  // from P6 (ordered, upper gaps ≥ 0.02, level 3 ≥ 0.85, level 0 ≤ 0.65).
   it('rates are ordered (non-decreasing, upper gaps ≥ 0.02), level 3 ≥ 0.85, level 0 ≤ 0.65', () => {
     const rate = potRates()
     log(`POTSET rates ${rate.join(' ')}`)

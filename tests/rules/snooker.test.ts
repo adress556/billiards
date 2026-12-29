@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { rng } from '../../shared/rng.ts'
 import { anyPartVisible, respotColour, snookered } from '../../shared/rules/geometry.ts'
 import {
-  decideSnooker, judgeSnooker, newSnooker, pointsRemaining, VALUE, type SnookerShot, type SnookerState,
+  decideSnooker, judgeSnooker, newSnooker, pointsRemaining, respotPottedColours, VALUE, type SnookerShot, type SnookerState,
 } from '../../shared/rules/snooker.ts'
 import { snookerSpots } from '../../shared/rules/spots.ts'
 import type { ShotFacts } from '../../shared/rules/types.ts'
@@ -488,5 +488,56 @@ describe('Fix-Welle Schritt 3', () => {
     expect(v.placements).toEqual([])
     expect(decideSnooker(v.state, 'playOn').on).toBe(16)
     expect(decideSnooker(v.state, 'putBack')).toMatchObject({ turn: 0, on: 16 })
+  })
+})
+
+describe('respotPottedColours (training, P6b)', () => {
+  it('every potted colour goes back to its own spot at rest; reds and the cue ball are left as they are', () => {
+    const w0 = world([1], COLOURS)
+    // yellow and blue potted (their ball data still at the spots), red 1 potted, cue "potted" is not touched either
+    const w = afterPotting(w0, [1, 16, 19], true)
+    for (const b of w.balls) if (b.id === 16 || b.id === 19) Object.assign(b, { p: { x: 0.5, y: 0.5 }, v: { x: 3, y: -1 }, w: { x: 1, y: 2, z: 3 }, z: 0.02, vz: 0.4 })
+    const r = respotPottedColours(w)
+    for (const id of [16, 19]) {
+      const b = r.balls.find((x) => x.id === id)!
+      expect(b.potted).toBe(false)
+      expect(b.p).toEqual(spots[id])
+      expect(b.v).toEqual({ x: 0, y: 0 })
+      expect(b.w).toEqual({ x: 0, y: 0, z: 0 })
+      expect(b.z).toBe(0)
+      expect(b.vz).toBe(0)
+    }
+    const red = r.balls.find((x) => x.id === 1)!
+    expect(red.potted).toBe(true)
+    expect(red.p).toEqual({ x: 0.3, y: 0.2 })
+    // cue ball: mark the cue potted in a copy: it is never respotted by this function
+    const wc = afterPotting(w0, [17], true)
+    const rc = respotPottedColours(wc)
+    expect(rc.balls.find((x) => x.id === 0)!.potted).toBe(true)
+    expect(rc.balls.find((x) => x.id === 17)!.p).toEqual(spots[17])
+  })
+  it('colours keep their own spots while free; without a potted colour the world is returned unchanged', () => {
+    const w0 = world(REDS, COLOURS)
+    expect(respotPottedColours(w0)).toBe(w0)
+    const w = afterPotting(w0, [18, 21])
+    const r = respotPottedColours(w)
+    expect(r.balls.find((x) => x.id === 18)!.p).toEqual(spots[18])
+    expect(r.balls.find((x) => x.id === 21)!.p).toEqual(spots[21])
+    // idempotent: nothing is potted any more, so the second call returns the same world object
+    expect(respotPottedColours(r)).toBe(r)
+  })
+  it('an occupied own spot sends the colour to a free colour spot (respotColour), never onto the blocker', () => {
+    // green sits on the yellow spot; yellow is potted (with stale ball data elsewhere)
+    const w0 = world([1], COLOURS, undefined, { 17: { ...spots[16]! } })
+    const w = afterPotting(w0, [16])
+    w.balls.find((x) => x.id === 16)!.p = { x: 0.5, y: 0.5 }
+    const r = respotPottedColours(w)
+    const y = r.balls.find((x) => x.id === 16)!
+    expect(y.potted).toBe(false)
+    expect(y.p).not.toEqual(spots[16])
+    // on a free colour spot, so not on the green (which is on the yellow spot) and not on any other ball
+    for (const b of r.balls) if (b.id !== 16 && !b.potted) expect(b.p).not.toEqual(y.p)
+    const allSpots = [16, 17, 18, 19, 20, 21].map((id) => spots[id])
+    expect(allSpots.some((p) => p!.x === y.p.x && p!.y === y.p.y)).toBe(true)
   })
 })

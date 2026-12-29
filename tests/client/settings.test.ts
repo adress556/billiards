@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, EIGHT_RULES, SETTINGS_KEY, defaults, loadSettings, saveSettings, validSettings, type Settings } from '../../client/src/ui/settings.ts'
+import { DEFAULT_SETTINGS, EIGHT_RULES, GUIDE_LENS, SETTINGS_KEY, defaults, loadSettings, nextGuideLen, saveSettings, validSettings, type Settings } from '../../client/src/ui/settings.ts'
 
 /** A Storage stand-in. */
 function store(init: Record<string, string> = {}) {
@@ -23,14 +23,14 @@ describe('settings', () => {
   })
   it('round-trips what was saved', () => {
     const s = store()
-    const v: Settings = { quality: 'ultra', guides: 'line', location: 'miami', volume: 0.35, sound: false, ambience: false, lang: 'en', names: ['Ada', ''], mode: 'ai', aiLevel: 3, eightRules: 'pub', orient: 'landscape' }
+    const v: Settings = { quality: 'ultra', guides: 'line', guideLen: 'long', location: 'miami', volume: 0.35, sound: false, ambience: false, lang: 'en', names: ['Ada', ''], mode: 'ai', aiLevel: 3, eightRules: 'pub', orient: 'landscape' }
     saveSettings(v, s)
     expect(JSON.parse(s.map.get(SETTINGS_KEY)!)).toEqual(v)
     expect(loadSettings(s, 'de')).toEqual(v)
   })
   it('invalid stored values fall back to the default, field by field', () => {
     const bad = [
-      ['quality', 'extreme'], ['quality', 3], ['guides', 'laser'], ['guides', null], ['location', 'mars'], ['location', 7], ['volume', 2], ['volume', -0.1],
+      ['quality', 'extreme'], ['quality', 3], ['guides', 'laser'], ['guides', null], ['guideLen', 'tiny'], ['guideLen', 2], ['guideLen', null], ['location', 'mars'], ['location', 7], ['volume', 2], ['volume', -0.1],
       ['volume', 'loud'], ['volume', Number.NaN], ['sound', 'yes'], ['sound', 1], ['ambience', 'no'], ['ambience', 0], ['ambience', null], ['lang', 'fr'], ['lang', {}],
       ['aiLevel', 4], ['aiLevel', -1], ['aiLevel', '2'], ['aiLevel', 1.5], ['aiLevel', null], ['mode', 'cpu'], ['mode', 2], ['eightRules', 'PUB'], ['eightRules', 'kneipe'], ['eightRules', 1], ['eightRules', null],
       ['orient', 'sideways'], ['orient', 1], ['orient', null],
@@ -71,6 +71,16 @@ describe('settings', () => {
     expect(DEFAULT_SETTINGS.eightRules).toBe('chinese')
     expect(EIGHT_RULES).toEqual(['chinese', 'wpa', 'pub'])
     for (const r of ['chinese', 'wpa', 'pub'] as const) expect(validSettings({ eightRules: r }, 'de').eightRules).toBe(r)
+  })
+  it('guide length: auto by default, every value round-trips, cycles short → mid → long → auto', () => {
+    expect(DEFAULT_SETTINGS.guideLen).toBe('auto')
+    expect(GUIDE_LENS).toEqual(['short', 'mid', 'long', 'auto'])
+    for (const guideLen of GUIDE_LENS) expect(validSettings({ guideLen }, 'de').guideLen).toBe(guideLen)
+    expect(validSettings({ guideLen: 'huge' }, 'de').guideLen).toBe('auto')
+    let cur = nextGuideLen('short')
+    const seen = [cur]
+    for (let i = 0; i < 3; i++) seen.push((cur = nextGuideLen(cur)))
+    expect(seen).toEqual(['mid', 'long', 'auto', 'short'])
   })
   it('orientation preference: auto by default, landscape/portrait round-trip', () => {
     expect(DEFAULT_SETTINGS.orient).toBe('auto')

@@ -163,7 +163,8 @@ export function computeTrajectory(
   if (pottedObjects.length > 0) {
     const variants: Shot[] = [
       { ...shot, power: Math.max(0.1, shot.power * (1 - PERTURB_POWER)) },
-      { ...shot, power: Math.min(8, shot.power * (1 + PERTURB_POWER)) },
+      // the +6 % sample may exceed the 7.2 full pull by a boosted break: same 0–9 strike range as `strikeCue`
+      { ...shot, power: Math.min(9, shot.power * (1 + PERTURB_POWER)) },
       { ...shot, dir: rotateDir(shot.dir, -PERTURB_ANGLE) },
       { ...shot, dir: rotateDir(shot.dir, PERTURB_ANGLE) },
     ]

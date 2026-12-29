@@ -4,6 +4,7 @@ import { inD, inKitchen, placementFree } from '../../shared/rules/geometry.ts'
 import type { EightState } from '../../shared/rules/eightball.ts'
 import type { SnookerState } from '../../shared/rules/snooker.ts'
 import { ballsOn, candidates, cutCos, ghostBall, LEVELS, placements, pocketAim, potEase } from '../../shared/ai/index.ts'
+import { SPIN_SAFE_MAX } from '../../shared/sim/cue.ts'
 import { bankPoint, mirror, rails } from '../../shared/ai/geometry.ts'
 import { poolWorld } from '../helpers/rules.ts'
 
@@ -127,9 +128,17 @@ describe('candidates', () => {
       expect(c.ease).toBeGreaterThanOrEqual(0)
       expect(c.ease).toBeLessThanOrEqual(1)
     }
-    // 3 powers × 3 spins per (ball, pocket)
+    // 3 powers × 3 spins per (ball, pocket), all pot spins inside the safe zone (|a|,|b| ≤ 0.25;
+    // the full-hit follow safety carries b = 0.3, still inside SPIN_SAFE_MAX = 0.36)
     const pairs = new Set(pots.map((c) => `${c.target}:${c.pocket}`))
     expect(pots.length).toBe(pairs.size * 9)
+    for (const c of cs) {
+      expect(c.shot.a * c.shot.a + c.shot.b * c.shot.b).toBeLessThanOrEqual(SPIN_SAFE_MAX * SPIN_SAFE_MAX + 1e-12)
+      if (c.kind === 'pot') {
+        expect(Math.abs(c.shot.a)).toBeLessThanOrEqual(0.25)
+        expect(Math.abs(c.shot.b)).toBeLessThanOrEqual(0.25)
+      }
+    }
     expect(cs.some((c) => c.kind === 'safety')).toBe(true)
   })
   it('banks: the aim point lies on a nose line and the mirror is consistent', () => {
@@ -313,9 +322,17 @@ describe('placements', () => {
 })
 
 describe('levels', () => {
-  it('tuned values (step 6 / Task 5)', () => {
-    expect(LEVELS[0]).toEqual({ angleSigma: 0.02, powerSigma: 0.15, spinSigma: 0.15, budget: { '8ball': 40, snooker: 15 }, samples: 1, position: 0, safety: false, lookahead: false })
-    expect(LEVELS[3]).toEqual({ angleSigma: 0.0006, powerSigma: 0.02, spinSigma: 0.02, budget: { '8ball': 180, snooker: 60 }, samples: 4, position: 1, safety: true, lookahead: true })
+  it('tuned values (P6b: beginner 0.015 rad … pro 0.0014 rad, safeties at every level, ease gate)', () => {
+    expect(LEVELS[0]).toEqual({ angleSigma: 0.015, powerSigma: 0.12, spinSigma: 0.1, budget: { '8ball': 40, snooker: 15 }, samples: 1, position: 0.15, safety: true, lookahead: false, minPotEase: 0.35 })
+    expect(LEVELS[1]).toEqual({ angleSigma: 0.0072, powerSigma: 0.07, spinSigma: 0.05, budget: { '8ball': 85, snooker: 32 }, samples: 2, position: 0.35, safety: true, lookahead: false, minPotEase: 0.22 })
+    expect(LEVELS[2]).toEqual({ angleSigma: 0.0032, powerSigma: 0.035, spinSigma: 0.016, budget: { '8ball': 140, snooker: 48 }, samples: 3, position: 0.65, safety: true, lookahead: false, minPotEase: 0.08 })
+    expect(LEVELS[3]).toEqual({ angleSigma: 0.0014, powerSigma: 0.018, spinSigma: 0.008, budget: { '8ball': 190, snooker: 64 }, samples: 4, position: 1, safety: true, lookahead: true, minPotEase: 0 })
+    // every level plays safeties and tries to leave a ball (positive position weight)
+    for (const lv of [0, 1, 2, 3] as const) {
+      expect(LEVELS[lv].safety).toBe(true)
+      expect(LEVELS[lv].position).toBeGreaterThan(0)
+      expect(LEVELS[lv].minPotEase).toBeGreaterThanOrEqual(0)
+    }
   })
   it('every field is monotone across the levels (noise falls, search grows)', () => {
     const L = [LEVELS[0], LEVELS[1], LEVELS[2], LEVELS[3]]
@@ -323,14 +340,20 @@ describe('levels', () => {
       const a = L[k]!
       const b = L[k + 1]!
       expect(b.angleSigma).toBeLessThan(a.angleSigma)
-      expect(b.powerSigma).toBeLessThanOrEqual(a.powerSigma)
-      expect(b.spinSigma).toBeLessThanOrEqual(a.spinSigma)
+      expect(b.powerSigma).toBeLessThan(a.powerSigma)
+      expect(b.spinSigma).toBeLessThan(a.spinSigma)
       expect(b.budget['8ball']).toBeGreaterThan(a.budget['8ball'])
       expect(b.budget.snooker).toBeGreaterThan(a.budget.snooker)
       expect(b.samples).toBeGreaterThanOrEqual(a.samples)
       expect(b.position).toBeGreaterThanOrEqual(a.position)
       expect(Number(b.safety)).toBeGreaterThanOrEqual(Number(a.safety))
       expect(Number(b.lookahead)).toBeGreaterThanOrEqual(Number(a.lookahead))
+      expect(b.minPotEase).toBeLessThanOrEqual(a.minPotEase)
+      expect(b.position).toBeGreaterThan(a.position)
     }
+    expect(LEVELS[0].minPotEase).toBeGreaterThan(LEVELS[3].minPotEase)
+    expect(LEVELS[0].angleSigma / LEVELS[1].angleSigma).toBeLessThan(2.5)
+    expect(LEVELS[1].angleSigma / LEVELS[2].angleSigma).toBeLessThan(2.5)
+    expect(LEVELS[2].angleSigma / LEVELS[3].angleSigma).toBeLessThan(3)
   })
 })

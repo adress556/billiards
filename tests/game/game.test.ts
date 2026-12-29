@@ -551,9 +551,10 @@ describe('Fix-Welle Schritt 3: Helfer', () => {
 })
 
 describe('Regelvariante 8-Ball (Kneipe)', () => {
+  // the break pots a stripe legally (rack seed 1, P6b physics + break boost 8 → 9 effective)
   const brk = (g: Game) => {
     const L = g.world.table.length
-    return play(g, { shot: { dir: { x: 1, y: -0.021 }, power: 8, a: 0, b: 0, elev: 0.087 }, place: { x: -L / 4 - 0.1, y: 0.1 } })
+    return play(g, { shot: { dir: { x: 1, y: 0.01 }, power: 8, a: 0, b: 0, elev: 0.087 }, place: { x: -L / 4 - 0.1, y: -0.05 } })
   }
   it('WPA ohne und mit expliziter Option: identischer Hash (kein neues Feld)', () => {
     const a = newGame('8ball', 5, 0)
@@ -577,6 +578,7 @@ describe('Regelvariante 8-Ball (Kneipe)', () => {
     if (!rp.ok) throw new Error(rp.reason)
     expect(rp.verdict.notes).toContain('groupAssigned')
     expect(p.rules).toMatchObject({ phase: 'groups', groups: ['stripes', 'solids'], turn: 0, variant: 'pub' })
+    expect(rw.events.filter((e) => e.type === 'pocket').map((e) => e.a)).toEqual([12])
     expect(hashWorld(p.world)).toBe(hashWorld(w.world))
   })
 })

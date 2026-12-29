@@ -26,15 +26,22 @@ export const EIGHT_RULES: readonly EightRules[] = ['chinese', 'wpa', 'pub']
 /** Screen orientation preference: `auto` (the old default: a portrait touch phone tries landscape on Play), or a fixed choice. */
 export const ORIENT_PREFS = ['auto', 'landscape', 'portrait'] as const
 export type OrientPref = (typeof ORIENT_PREFS)[number]
+/** Aim-guide line length: short / standard / long / automatic (by contact distance). */
+export const GUIDE_LENS = ['short', 'mid', 'long', 'auto'] as const
+export type GuideLen = (typeof GUIDE_LENS)[number]
+/** The next guide length in the button's cycle: short → mid → long → auto → short. */
+export function nextGuideLen(cur: GuideLen): GuideLen {
+  return GUIDE_LENS[(GUIDE_LENS.indexOf(cur) + 1) % GUIDE_LENS.length]!
+}
 /**
  * `names`: the players' names as typed ("" = the default "Spieler n"), trimmed, at most NAME_MAX characters;
  * `mode`, `aiLevel` and `eightRules` (the 8-ball rules): the start menu's last choice (it opens with them again).
  */
-export type Settings = { quality: QualitySetting; guides: GuideLevel; location: Location; volume: number; sound: boolean; ambience: boolean; lang: Lang; names: [string, string]; mode: MenuMode; aiLevel: AiLevel; eightRules: EightRules; orient: OrientPref }
+export type Settings = { quality: QualitySetting; guides: GuideLevel; guideLen: GuideLen; location: Location; volume: number; sound: boolean; ambience: boolean; lang: Lang; names: [string, string]; mode: MenuMode; aiLevel: AiLevel; eightRules: EightRules; orient: OrientPref }
 export const NAME_MAX = 16
 export const SETTINGS_KEY = 'billard-settings'
 export const QUALITY_SETTINGS: readonly QualitySetting[] = ['auto', ...LEVELS]
-export const DEFAULT_SETTINGS: Settings = { quality: 'auto', guides: 'ghost', location: 'club', volume: 0.7, sound: true, ambience: true, lang: 'zh', names: ['', ''], mode: 'match', aiLevel: 1, eightRules: 'chinese', orient: 'auto' }
+export const DEFAULT_SETTINGS: Settings = { quality: 'auto', guides: 'ghost', guideLen: 'auto', location: 'club', volume: 0.7, sound: true, ambience: true, lang: 'zh', names: ['', ''], mode: 'match', aiLevel: 1, eightRules: 'chinese', orient: 'auto' }
 
 /** A typed name, cleaned: whitespace collapsed, trimmed, at most NAME_MAX characters ("" stays ""). */
 export const cleanName = (raw: unknown): string => (typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '')
@@ -51,6 +58,7 @@ export function validSettings(raw: unknown, nav: string | undefined): Settings {
   return {
     quality: pick(o.quality, QUALITY_SETTINGS, d.quality),
     guides: pick(o.guides, GUIDE_LEVELS, d.guides),
+    guideLen: pick(o.guideLen, GUIDE_LENS, d.guideLen),
     location: pick(o.location, LOCATIONS, d.location),
     volume: typeof o.volume === 'number' && Number.isFinite(o.volume) && o.volume >= 0 && o.volume <= 1 ? o.volume : d.volume,
     sound: typeof o.sound === 'boolean' ? o.sound : d.sound,
@@ -153,6 +161,7 @@ export function settingsPanel(get: () => Settings, change: (s: Settings, persist
     segment('settings.quality', QUALITY_SETTINGS, (v) => t(QUALITY_KEY[v]), () => get().quality, (quality) => change({ ...get(), quality }, true)),
     segment('settings.location', LOCATIONS, (v) => t(LOCATION_KEY[v]), () => get().location, (location) => change({ ...get(), location }, true)),
     segment('settings.guides', GUIDE_LEVELS, (v) => t(GUIDE_KEY[v]), () => get().guides, (guides) => change({ ...get(), guides }, true)),
+    segment('settings.guideLen', GUIDE_LENS, (v) => t(`guideLen.${v}` as Key), () => get().guideLen, (guideLen) => change({ ...get(), guideLen }, true)),
     segment('settings.sound', ['on', 'off'] as const, (v) => t(v === 'on' ? 'settings.on' : 'settings.off'), () => (get().sound ? 'on' : 'off'), (v) => {
       change({ ...get(), sound: v === 'on' }, true)
       sync()

@@ -14,14 +14,13 @@ const lone = (): World => ({ table: pool, balls: [ball(0)] })
 const shot = (s: Partial<Shot>): Shot => ({ dir: { x: 1, y: 0 }, power: 4, a: 0, b: 0, elev: 0, ...s })
 
 describe('miscueChance: probability curve', () => {
-  it('is 0 up to the safe radius 0.50 and spans the documented points at full power', () => {
-    for (const n of [0, 0.2, 0.4, 0.5]) expect(miscueChance(n, POWER_MAX)).toBe(0)
-    expect(miscueChance(0.52, POWER_MAX)).toBeCloseTo(0.02, 12)
-    expect(miscueChance(0.54, POWER_MAX)).toBeCloseTo(0.08, 12)
-    expect(miscueChance(0.57, POWER_MAX)).toBeCloseTo(0.25, 12)
-    const edge = miscueChance(0.60, POWER_MAX)
-    expect(edge).toBeGreaterThanOrEqual(0.55)
-    expect(edge).toBeLessThanOrEqual(0.65)
+  it('is 0 up to the safe radius 0.36 and spans the documented points at full power', () => {
+    for (const n of [0, 0.2, 0.3, 0.36]) expect(miscueChance(n, POWER_MAX)).toBe(0)
+    expect(miscueChance(0.40, POWER_MAX)).toBeCloseTo(0.01, 12)
+    expect(miscueChance(0.45, POWER_MAX)).toBeCloseTo(0.05, 12)
+    expect(miscueChance(0.50, POWER_MAX)).toBeCloseTo(0.14, 12)
+    expect(miscueChance(0.55, POWER_MAX)).toBeCloseTo(0.32, 12)
+    expect(miscueChance(0.60, POWER_MAX)).toBeCloseTo(0.60, 12)
   })
   it('is monotone non-decreasing in norm and in power, and the power factor lies in 0.5–1.0', () => {
     let prev = -1
@@ -30,7 +29,7 @@ describe('miscueChance: probability curve', () => {
       expect(c).toBeGreaterThanOrEqual(prev - 1e-12)
       prev = c
     }
-    for (const n of [0.5, 0.54, 0.57, 0.6]) {
+    for (const n of [0.4, 0.45, 0.5, 0.55, 0.6]) {
       let last = -1
       for (let p = 0; p <= POWER_MAX; p += 0.2) {
         const c = miscueChance(n, p)
@@ -40,16 +39,18 @@ describe('miscueChance: probability curve', () => {
       // soft strokes are half as likely as full-power ones at the same offset
       expect(miscueChance(n, 0)).toBeCloseTo(0.5 * miscueChance(n, POWER_MAX), 12)
     }
-    expect(miscueChance(0.54, -1)).toBeCloseTo(0.5 * 0.08, 12)
-    expect(miscueChance(0.54, 100)).toBeCloseTo(0.08, 12)
+    expect(miscueChance(0.45, -1)).toBeCloseTo(0.5 * 0.05, 12)
+    expect(miscueChance(0.45, 100)).toBeCloseTo(0.05, 12)
   })
-  it('no miscue below the risk radius even with the lowest roll; a roll under the chance miscues above it', () => {
-    expect(strikeCue(lone(), shot({ a: 0.50, b: 0, miscueRoll: 0, power: POWER_MAX })).miscue).toBe(false)
-    expect(strikeCue(lone(), shot({ a: 0.48, b: 0, miscueRoll: 0, power: POWER_MAX })).miscue).toBe(false)
-    expect(strikeCue(lone(), shot({ a: 0.3, b: 0.3, miscueRoll: 0, power: POWER_MAX })).miscue).toBe(false) // norm ≈ 0.424
-    // 0.54 at full power: 8 % chance → roll 0.01 miscues, roll 0.5 does not
+  it('no miscue inside the safe radius (≤ 0.36) even with the lowest roll; a roll under the chance miscues in the risk band', () => {
+    expect(strikeCue(lone(), shot({ a: 0.36, b: 0, miscueRoll: 0, power: POWER_MAX })).miscue).toBe(false)
+    expect(strikeCue(lone(), shot({ a: 0.34, b: 0, miscueRoll: 0, power: POWER_MAX })).miscue).toBe(false)
+    expect(strikeCue(lone(), shot({ a: 0.25, b: 0.25, miscueRoll: 0, power: POWER_MAX })).miscue).toBe(false) // norm ≈ 0.354 ≤ 0.36
+    // 0.54 at full power: 28.4 % chance → roll 0.01 miscues, roll 0.5 does not
     expect(strikeCue(lone(), shot({ a: 0.54, b: 0, miscueRoll: 0.01, power: POWER_MAX })).miscue).toBe(true)
     expect(strikeCue(lone(), shot({ a: 0.54, b: 0, miscueRoll: 0.5, power: POWER_MAX })).miscue).toBe(false)
+    // a stroke inside the safe circle never miscues, even with roll 0 at full power
+    expect(strikeCue(lone(), shot({ a: 0.3, b: 0.1, miscueRoll: 0, power: POWER_MAX })).miscue).toBe(false) // norm ≈ 0.316
   })
 })
 
@@ -74,10 +75,10 @@ describe('miscueChance: deterministic roll and simulation', () => {
       expect(first.miscue).toBe(first.roll < miscueChance(Math.hypot(a, b), 5))
     }
   })
-  it('zero risk at the centre and inside 0.50, high risk at the 0.60 edge (statistical)', () => {
+  it('zero risk at the centre and inside 0.36, high risk at the 0.60 edge (statistical)', () => {
     let safe = 0
-    for (let i = 0; i < 200; i++) if (rollMiscue(3, i, 0, 0.3, 0.3, POWER_MAX).miscue) safe++
-    expect(safe).toBe(0) // norm ≈ 0.424 < 0.50
+    for (let i = 0; i < 200; i++) if (rollMiscue(3, i, 0, 0.25, 0.25, POWER_MAX).miscue) safe++
+    expect(safe).toBe(0) // norm ≈ 0.354 < 0.36
     let edge = 0
     for (let i = 0; i < 2000; i++) if (rollMiscue(3, i, 0, 0.6, 0, POWER_MAX).miscue) edge++
     expect(edge / 2000).toBeGreaterThan(0.5)

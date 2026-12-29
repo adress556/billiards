@@ -184,9 +184,12 @@ describe('recordShot: a snapshot at every event time', () => {
     // the cue ball moves along +x towards the rack: monotone through the contact snapshot
     expect(cue(i).x).toBeGreaterThanOrEqual(cue(i - 1).x)
     expect(cue(i + 1).x).toBeGreaterThanOrEqual(cue(i).x - 1e-6)
-    // at the first contact the cue ball touches ball 1 (the apex): centre distance ≈ 2R within a millimetre
+    // at the first contact the cue ball touches ball 1 (the apex): centre distance ≈ 2R. The event time comes from
+    // the simulation substep, the snapshot blends the two 1 ms rows around it; across the contact impulse (11 m/s
+    // closing speed at the break, cue ball dropping from 11.3 to ≈ 4 m/s) that linear blend sits within the 1 ms
+    // row gap: 1.37 mm measured with the P6b friction (bound 3 mm, far below a ball radius).
     const other = s[i]!.balls.find((b) => b.id === first.b)!
-    expect(Math.abs(Math.hypot(cue(i).x - other.x, cue(i).y - other.y) - 2 * g.world.table.R)).toBeLessThan(1e-3)
+    expect(Math.abs(Math.hypot(cue(i).x - other.x, cue(i).y - other.y) - 2 * g.world.table.R)).toBeLessThan(3e-3)
   })
 })
 

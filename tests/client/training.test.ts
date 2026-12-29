@@ -4,6 +4,7 @@ import { SyncTrainer, TrainingController, type TrainRunner } from '../../client/
 import { handle } from '../../client/src/sim/handle.ts'
 import { unpackSnaps } from '../../client/src/sim/protocol.ts'
 import { WorkerRunner, type WorkerLike } from '../../client/src/sim/runner.ts'
+import { snookerSpots } from '../../shared/rules/spots.ts'
 
 const shot = { dir: { x: 1, y: 0.02 }, power: 6, a: 0, b: 0, elev: 0.087 }
 
@@ -141,5 +142,86 @@ describe('training', () => {
     release()
     await first
     expect(c.phase).toBe('running')
+  })
+})
+
+describe('snooker training: potted colours go back to their spots (P6b)', () => {
+  type Ctl = TrainingController
+  /** Moves `id` and the cue ball onto a straight pot line into a pocket; returns the shot direction and aim point. */
+  function line(c: Ctl, id: number) {
+    const t = c.game.world.table
+    for (const pk of t.pockets) {
+      // pocket axis: the 45° table diagonal for a corner, straight along y for a middle pocket
+      const s2 = Math.SQRT1_2
+      const inw = pk.kind === 'middle' ? { x: 0, y: pk.c.y > 0 ? -1 : 1 } : { x: -Math.sign(pk.c.x) * s2, y: -Math.sign(pk.c.y) * s2 }
+      const aim = { x: pk.c.x + 0.5 * t.R * inw.x, y: pk.c.y + 0.5 * t.R * inw.y }
+      const obj = { x: aim.x + 0.25 * inw.x, y: aim.y + 0.25 * inw.y }
+      const cue = { x: aim.x + 0.7 * inw.x, y: aim.y + 0.7 * inw.y }
+      if (!c.moveBall(id, obj)) continue
+      if (!c.moveBall(0, cue)) continue
+      return { dir: { x: -inw.x, y: -inw.y }, spot: { ...pk.c } }
+    }
+    throw new Error('no free pot line')
+  }
+
+  it('a potted colour is back on its spot at rest and out of the pots; reds stay down; undo restores the table', async () => {
+    const c = new TrainingController('snooker', 1, new SyncTrainer())
+    const t = c.game.world.table
+    const spots = snookerSpots(t)
+    const id = 16 // yellow
+    const { dir } = line(c, id)
+    const before = hashWorld(c.game.world)
+    const n = c.pots.length
+    expect(c.pots.length).toBe(n)
+    await stroke(c, { dir, power: 4, a: 0, b: 0, elev: 0.087 })
+    const y = c.game.world.balls.find((b) => b.id === id)!
+    expect(y.potted).toBe(false)
+    expect(y.p).toEqual(spots[id])
+    expect(y.v).toEqual({ x: 0, y: 0 })
+    expect(c.pots.flatMap((e) => e.ids)).toContain(id)
+    // every other colour is still on the table, reds untouched
+    for (const b of c.game.world.balls) if (b.id >= 17 && b.id <= 21) expect(b.potted).toBe(false)
+    // undo goes back to before the stroke: the yellow at its custom pot position, the world hash restored
+    expect(c.undo()).toBe(true)
+    expect(hashWorld(c.game.world)).toBe(before)
+    expect(c.game.world.balls.find((b) => b.id === id)!.p).not.toEqual(spots[id])
+  })
+  it('reds stay potted, two colours potted in sequence both respot, a cue scratch still asks for a place, rerack rebuilds', async () => {
+    const c = new TrainingController('snooker', 1, new SyncTrainer())
+    const t = c.game.world.table
+    const spots = snookerSpots(t)
+    for (const id of [17, 18] as const) {
+      const { dir } = line(c, id)
+      await stroke(c, { dir, power: 4, a: 0, b: 0, elev: 0.087 })
+      const b = c.game.world.balls.find((x) => x.id === id)!
+      expect(b.potted, `colour ${id}`).toBe(false)
+      expect(b.p, `colour ${id}`).toEqual(spots[id])
+    }
+    // a red: stays off the table
+    const { dir: rdir } = line(c, 1)
+    await stroke(c, { dir: rdir, power: 4, a: 0, b: 0, elev: 0.087 })
+    const red = c.game.world.balls.find((x) => x.id === 1)!
+    expect(red.potted).toBe(true)
+    // cue ball straight into a pocket: phase place, the colours remain on their spots
+    const pk = t.pockets.find((p) => p.kind === 'corner' && p.c.x > 0 && p.c.y > 0)!
+    const inw = { x: -Math.SQRT1_2, y: -Math.SQRT1_2 }
+    expect(c.moveBall(0, { x: pk.c.x + 0.28 * inw.x, y: pk.c.y + 0.28 * inw.y })).toBe(true)
+    await stroke(c, { dir: { x: -inw.x, y: -inw.y }, power: 2, a: 0, b: 0, elev: 0.087 })
+    expect(c.game.world.balls.find((b) => b.id === 0)!.potted).toBe(true)
+    expect(c.game.world.balls.find((b) => b.id === 17)!.p).toEqual(spots[17])
+    expect(c.phase).toBe('place')
+    expect(c.placeCue({ x: -0.6, y: 0.12 })).toBe(true)
+    expect(c.phase).toBe('aim')
+    // rerack: fresh rack, all colours on their spots, undo brings the old table back
+    const old = hashWorld(c.game.world)
+    c.rerack()
+    for (const id of [16, 17, 18, 19, 20, 21]) {
+      const b = c.game.world.balls.find((x) => x.id === id)!
+      expect(b.potted).toBe(false)
+      expect(b.p).toEqual(spots[id])
+    }
+    expect(c.pots).toEqual([])
+    expect(c.undo()).toBe(true)
+    expect(hashWorld(c.game.world)).toBe(old)
   })
 })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { makeTable } from '../../shared/sim/table.ts'
 import { rng } from '../../shared/rng.ts'
-import { CUE, DT, createScratch, rackPool, simulate, step, strikeCue } from '../../shared/sim/index.ts'
+import { CUE, DT, POWER_MAX, createScratch, rackPool, simulate, step, strikeCue, squirtPower } from '../../shared/sim/index.ts'
 import type { Shot, SimEvent, World } from '../../shared/sim/index.ts'
 import type { Ball } from '../../shared/sim/types.ts'
 
@@ -116,22 +116,31 @@ describe('Queue-Stoß', () => {
     expect(r.impact.x - r.end.x).toBeGreaterThan(0.3)
   })
 
-  it('Squirt: rechts treffen lenkt 1°–3° nach links ab, links spiegelbildlich; Seitendrall w.z > 0 bei a > 0', () => {
-    // +x direction: left = +y
+  it('Squirt: rechts treffen lenkt um squirt·a·squirtPower(power) nach links ab, links spiegelbildlich; Seitendrall w.z > 0 bei a > 0', () => {
+    // +x direction: left = +y; the squirt angle falls with the power (P6b): soft strokes deflect less
     const wr = lone()
     strikeCue(wr, shot({ a: 0.5, power: 2 }))
     const br = wr.balls[0]!
     const angR = deg(Math.atan2(br.v.y, br.v.x))
-    expect(angR).toBeGreaterThan(1)
-    expect(angR).toBeLessThan(3)
+    const wantR = deg(Math.atan(CUE.squirt * 0.5 * squirtPower(2)))
+    expect(angR).toBeCloseTo(wantR, 9)
+    expect(angR).toBeGreaterThan(0.6)
+    expect(angR).toBeLessThan(1)
+    // a full-power stroke with the same english deflects more than a soft one (same linear factor 0.06)
+    const wf = lone()
+    strikeCue(wf, shot({ a: 0.5, power: POWER_MAX }))
+    const angFull = deg(Math.atan2(wf.balls[0]!.v.y, wf.balls[0]!.v.x))
+    expect(angFull).toBeCloseTo(deg(Math.atan(CUE.squirt * 0.5)), 9)
+    expect(angFull).toBeGreaterThan(angR * 2)
     expect(br.w.z).toBeGreaterThan(0)
 
     const wl = lone()
     strikeCue(wl, shot({ a: -0.5, power: 2 }))
     const bl = wl.balls[0]!
     const angL = deg(Math.atan2(bl.v.y, bl.v.x))
-    expect(angL).toBeLessThan(-1)
-    expect(angL).toBeGreaterThan(-3)
+    expect(angL).toBeCloseTo(-wantR, 9)
+    expect(angL).toBeLessThan(-0.6)
+    expect(angL).toBeGreaterThan(-1)
     expect(bl.w.z).toBeLessThan(0)
     expect(Math.abs(angL + angR)).toBeLessThan(1e-12)
     expect(Math.abs(bl.w.z + br.w.z)).toBeLessThan(1e-9)
@@ -166,14 +175,14 @@ describe('Queue-Stoß', () => {
   })
 
   it('Squirt und Kurvenlauf bei flacher Queue', () => {
-    // default elevation: squirt first sends the ball 1°–3° left, then the swerve bends it back
-    // to the right (the english side) while it slides
+    // default elevation: squirt first sends the ball left (power-dependent, P6b: ≈ 0.65° here), then the swerve
+    // bends it back to the right (the english side) while it slides
     const w = lone(-1.1, 0)
     strikeCue(w, shot({ a: 0.5, elev: 0.087, power: 2 }))
     const b0 = w.balls[0]!
     const h0 = deg(Math.atan2(b0.v.y, b0.v.x)) // + = left of the aim (+x)
-    expect(h0).toBeGreaterThan(1)
-    expect(h0).toBeLessThan(3)
+    expect(h0).toBeGreaterThan(0.5)
+    expect(h0).toBeLessThan(0.9)
     let h1 = Number.NaN
     let px = b0.p.x
     let py = b0.p.y
@@ -191,8 +200,8 @@ describe('Queue-Stoß', () => {
     )
     expect(h1).toBeLessThan(h0) // heading turned to the right
     // a real swerve, not rounding: at elev 0 the same stroke has no w.x (spin axis vertical) and
-    // the heading stays at the squirt angle, 2.005° → 2.005°; at elev 0.087 the stroke tilts the
-    // spin axis (w.x ≈ 6.4 rad/s) and the heading goes 1.87° → -0.50°
+    // the heading stays at the squirt angle; at elev 0.087 the stroke tilts the
+    // spin axis and the heading goes ≈ 0.65° → ≈ -1.11° (measured with the P6b squirt formula)
     expect(h0 - h1).toBeGreaterThan(1)
   })
 
@@ -262,9 +271,13 @@ describe('Queue-Stoß', () => {
     expect(strikeCue(lone(), shot({ a: 0.5, b: 0.2, power: 3 })).miscue).toBe(false)
   })
 
-  it('Klemmen: power 0–8, elev 0–0.95, a/b je auf ±0.6 vor dem Fehlstoßtest', () => {
-    const s8 = strikeCue(lone(), shot({ power: 8 })).speed
-    expect(strikeCue(lone(), shot({ power: 50 })).speed).toBe(s8)
+  it('Klemmen: power 0–9 (P6b: die 20 % Break-Zugabe von 7.2 kommt auf 8.64), elev 0–0.95, a/b je auf ±0.6 vor dem Fehlstoßtest', () => {
+    const s9 = strikeCue(lone(), shot({ power: 9 })).speed
+    expect(strikeCue(lone(), shot({ power: 50 })).speed).toBe(s9)
+    // a normal full stroke (8) stays below the widened clamp, the break-boosted one (8.64) as well
+    expect(strikeCue(lone(), shot({ power: 8 })).speed).toBeLessThan(s9)
+    expect(strikeCue(lone(), shot({ power: 8.64 })).speed).toBeGreaterThan(strikeCue(lone(), shot({ power: 8 })).speed)
+    expect(strikeCue(lone(), shot({ power: 8.64 })).speed).toBeLessThan(s9)
     const e95 = lone()
     strikeCue(e95, shot({ power: 3, elev: 0.95 }))
     const e2 = lone()

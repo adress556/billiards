@@ -1,4 +1,4 @@
-import { copyWorld, newGame, potsOf, rackPool, rackSnooker, rng, type Game, type GameKind, type PlayInput, type SimEvent, type World } from '../../../shared/game/index.ts'
+import { copyWorld, newGame, potsOf, rackPool, rackSnooker, respotPottedColours, rng, type Game, type GameKind, type PlayInput, type SimEvent, type World } from '../../../shared/game/index.ts'
 import { makeTable, type Vec2 } from '../../../shared/sim/index.ts'
 import { Playback, recordTraining, type Snapshot } from '../playback.ts'
 import type { TrainInput } from '../sim/protocol.ts'
@@ -164,12 +164,14 @@ export class TrainingController {
     const facts = returnFacts(out.events)
     if (facts.drop.length || facts.off.length) this.potList = [...this.potList, { shotNo: this.strokes, shooter: 0, ids, foul: false, ...facts }]
     this.strokes++
-    this.game.world = out.world
+    // training has no rules: in snooker every potted colour goes back to its spot (WPBSA order); reds stay down
+    const world = this.game.kind === 'snooker' ? respotPottedColours(out.world) : out.world
+    this.game.world = world
     this.game.shotNo++
     this.placed = null
     this.rest = null
     this.pb = pb
-    this.last = lastShotOf(pb, out.events, out.world)
+    this.last = lastShotOf(pb, out.events, world)
     this.emit()
     return { ok: true, events: out.events, verdict: { state: this.game.rules, foul: null, continues: true, placements: [], notes: [] } } as StrikeResult
   }

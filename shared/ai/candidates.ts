@@ -19,10 +19,12 @@ const BANK_POWER = 5
 const POOL_BREAK_POWER = POWER_MAX
 const SNOOKER_BREAK_POWER = 2
 const SAFETY_THIN_POWER = 1.5
-const SAFETY_FULL_POWER = 4
-/** The full-hit safeties: [power, vertical spin]. */
-const SAFETY_FULL: readonly (readonly [number, number])[] = [[SAFETY_FULL_POWER, 0], [2.5, 0], [SAFETY_FULL_POWER, 0.3]]
-const SPINS = [-0.4, 0, 0.4] as const
+/** The full-hit safeties: [power, vertical spin]. All soft/medium (P6b): a firm stun full hit into a cluster lets the
+ * rebound throw the cue ball across the table and occasionally into a pocket (measured 2–4 % at power 4 with the
+ * P6b cushions), while 2–2.5 m/s still drives the object ball around the table and keeps the cue ball clean (0 %). */
+const SAFETY_FULL: readonly (readonly [number, number])[] = [[2.5, 0], [2, 0], [2.5, 0.3]]
+/** Side/vertical spin candidates: inside the safe zone (0 at the centre, ±0.25 ≤ `SPIN_SAFE_MAX`). */
+const SPINS = [0, -0.25, 0.25] as const
 const GRID = 0.05
 const BEHIND = 0.25
 
@@ -141,8 +143,8 @@ export function candidates(g: Game, cue: Vec2): Candidate[] {
     if (len(dc) < 1e-9) continue
     const d = unit(dc)
     const stop = { x: tg.p.x - d.x * 2 * R, y: tg.p.y - d.y * 2 * R }
-    // a full hit at medium power, also softer and with a little follow: with lively (measured) cushions a stun cue
-    // ball that comes back off a cluster runs far and may scratch, a softer or followed one stays near the target
+    // a full hit at medium power, softer, and with a little follow: with (measured) cushions a firm stun cue ball
+    // that comes back off a cluster runs far and may scratch; the softer and followed variants stay near the target
     if (clearPath(w, cue, stop, [0, id]))
       for (const [power, b] of SAFETY_FULL)
         out.push(withPlace({ kind: 'safety', target: id, pocket: null, shot: shotAt(dc, power, b), ease: 0, ...safetyExtras }))

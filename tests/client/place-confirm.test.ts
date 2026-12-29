@@ -16,6 +16,15 @@ describe('two-step ball in hand (touch screens)', () => {
     expect(confirmEnabled({ ...base, previewValid: false })).toBe(false) // an invalid / overlapping spot: disabled
     expect(confirmEnabled({ ...base, pointerGood: false })).toBe(false)
   })
+  it('the button hides while the ball is dragged and before the first interaction; it shows after the release', () => {
+    const base = { twoStep: true, placing: true, previewValid: true, pointerGood: true }
+    expect(confirmEnabled({ ...base, dragging: true, hasInteracted: true })).toBe(false) // held: hidden
+    expect(confirmEnabled({ ...base, dragging: false, hasInteracted: false })).toBe(false) // entering the phase: hidden
+    expect(confirmEnabled({ ...base, dragging: true, hasInteracted: false })).toBe(false)
+    expect(confirmEnabled({ ...base, dragging: false, hasInteracted: true })).toBe(true) // after pointerup
+    expect(confirmEnabled({ ...base, dragging: false, hasInteracted: true, previewValid: false })).toBe(false) // bad spot: disabled
+    expect(confirmEnabled({ ...base, dragging: false, hasInteracted: true, pointerGood: false })).toBe(false)
+  })
   it('the placement is committed only by the confirm step, and only with a valid spot', () => {
     expect(confirmOutcome(true)).toBe('commit')
     expect(confirmOutcome(false)).toBe('reject')

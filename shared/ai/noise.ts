@@ -1,11 +1,11 @@
 import type { Shot } from '../sim/cue.ts'
-import { POWER_MAX } from '../sim/cue.ts'
+import { POWER_MAX, SPIN_SAFE_MAX } from '../sim/cue.ts'
 import type { LevelParams } from './types.ts'
 
 /** √3: scales the centred Irwin–Hall sum of 4 uniforms (variance 4/12) to σ = 1. */
 const SQRT3 = 1.7320508075688772
-/** The computer stays inside the safe zone of the spin disc (≤ 0.50): no miscues from AI strokes. */
-const AI_SPIN_MAX = 0.5
+/** The computer stays inside the safe zone of the spin disc (`SPIN_SAFE_MAX`): no miscues from AI strokes. */
+const AI_SPIN_MAX = SPIN_SAFE_MAX
 const POWER_MIN = 0.1
 
 /** Approximately normal draw (Irwin–Hall, 4 uniforms), mean 0, σ 1, range ±2√3. */
@@ -16,7 +16,7 @@ export function gauss(r: () => number): number {
 /**
  * The execution error of a level: `dir` turned by ≈ `angleSigma·gauss` radians (perpendicular
  * offset, then normalised), power `× (1 + powerSigma·gauss)` clamped to 0.1–POWER_MAX, `a`/`b` shifted by
- * `spinSigma·gauss` and pulled back into the 0.5 safe spin disc. `elev` is kept. Draws in a fixed order.
+ * `spinSigma·gauss` and pulled back into the safe spin disc (`SPIN_SAFE_MAX`). `elev` is kept. Draws in a fixed order.
  */
 export function perturb(shot: Shot, p: LevelParams, r: () => number): Shot {
   const l = Math.sqrt(shot.dir.x * shot.dir.x + shot.dir.y * shot.dir.y)

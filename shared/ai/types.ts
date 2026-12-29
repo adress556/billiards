@@ -20,6 +20,7 @@ export type LevelParams = {
   position: number
   safety: boolean
   lookahead: boolean
+  minPotEase: number
 }
 
 /** `ease` 0–1 = geometric estimate of the pot (orders and prunes the candidates). */

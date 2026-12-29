@@ -1,3 +1,4 @@
+import { SPIN_SAFE_MAX } from '../sim/cue.ts'
 import type { Table, Vec2 } from '../sim/types.ts'
 import type { World } from '../sim/world.ts'
 
@@ -11,8 +12,8 @@ import type { World } from '../sim/world.ts'
 export const PULL_MAX = 0.35
 /** Radius of the spin disc (tip offset in ball radii; the simulation clamps |a|, |b| to it too). */
 export const SPIN_MAX = 0.6
-/** Radius of the spin disc's safe zone: inside it a miscue has no chance (risk starts above it). */
-export const SPIN_SAFE_MAX = 0.50
+/** Radius of the spin disc's safe zone, defined beside the physics in `shared/sim/cue.ts` and re-exported here. */
+export { SPIN_SAFE_MAX }
 /**
  * Highest elevation the controls offer (degrees). Deviation from the brief's 80° (ruling, fix round 1): the simulation
  * clamps the sine at 0.95 ≈ 71.8°, so anything above would show an angle that is not the one struck.

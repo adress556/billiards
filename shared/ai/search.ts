@@ -9,7 +9,7 @@ import { len, unit } from './geometry.ts'
 import { LEVELS } from './levels.ts'
 import { perturb } from './noise.ts'
 import { score, simulateMove, type Outcome } from './score.ts'
-import type { AiLevel, Candidate } from './types.ts'
+import type { AiLevel, Candidate, LevelParams } from './types.ts'
 
 export type Searched = { input: PlayInput; value: number; sims: number }
 
@@ -29,13 +29,46 @@ const inputOf = (c: Candidate, shot = c.shot): PlayInput => {
   return i
 }
 
-/** Pots and banks by ease (stable), safeties and the break after them. */
+/**
+ * Candidates a level will consider: pots and banks below its `minPotEase` gate are dropped (a player who cannot
+ * make the ball does not try it, he plays safe); safeties and the break are always kept.
+ */
+function gated(cs: Candidate[], p: LevelParams): Candidate[] {
+  return cs.filter((c) => (c.kind === 'pot' || c.kind === 'bank' ? c.ease >= p.minPotEase : true))
+}
+
+/**
+ * Search order: grouped by (kind, target, pocket). Every group's best stroke comes first (all groups round-robin,
+ * pots/banks by ease, then safeties and the break), then the second-best variant of every group, and so on.
+ * This keeps the simulation budget spread over several targets, pockets, powers/spins and the safety game instead
+ * of spending it on the 9 variants of a single line. Stable and deterministic.
+ */
 function order(cs: Candidate[]): Candidate[] {
-  const rank = (c: Candidate) => (c.kind === 'pot' || c.kind === 'bank' ? 0 : 1)
-  return cs
-    .map((c, k) => ({ c, k }))
-    .sort((x, y) => rank(x.c) - rank(y.c) || y.c.ease - x.c.ease || x.k - y.k)
-    .map((x) => x.c)
+  type Group = { rank: number; ease: number; ord: number; items: { c: Candidate; k: number }[] }
+  const groups: Group[] = []
+  const byKey = new Map<string, Group>()
+  cs.forEach((c, k) => {
+    const key = `${c.kind}|${c.target ?? '-'}|${c.pocket ?? '-'}`
+    let g = byKey.get(key)
+    if (!g) {
+      g = { rank: c.kind === 'pot' || c.kind === 'bank' ? 0 : 1, ease: c.ease, ord: k, items: [] }
+      byKey.set(key, g)
+      groups.push(g)
+    }
+    g.items.push({ c, k })
+  })
+  for (const g of groups) {
+    g.ease = Math.max(...g.items.map((x) => x.c.ease))
+    g.items.sort((x, y) => y.c.ease - x.c.ease || x.k - y.k)
+  }
+  const out: Candidate[] = []
+  for (let round = 0; ; round++) {
+    const layer: Group[] = groups.filter((g) => round < g.items.length)
+    if (layer.length === 0) break
+    layer.sort((x, y) => x.rank - y.rank || y.ease - x.ease || x.ord - y.ord)
+    for (const g of layer) out.push(g.items[round]!.c)
+  }
+  return out
 }
 
 function startsOf(g: Game): Vec2[] {
@@ -132,11 +165,14 @@ export function chooseShot(g: Game, level: AiLevel, seed: number, count?: { sims
   // each candidate remembers the world it is struck from (the cue ball at its start), for lifting perturbed copies
   const from = new Map<Candidate, World>()
   let cs = order(
-    starts.flatMap((st) => {
-      const { cs: list, world } = reachOf(g, st)
-      for (const c of list) from.set(c, world)
-      return list
-    }),
+    gated(
+      starts.flatMap((st) => {
+        const { cs: list, world } = reachOf(g, st)
+        for (const c of list) from.set(c, world)
+        return list
+      }),
+      p,
+    ),
   )
   if (cs.length === 0) {
     const fb = fallback(g, starts)
@@ -199,7 +235,7 @@ export function chooseShot(g: Game, level: AiLevel, seed: number, count?: { sims
       const left = Math.min(LOOK_SIMS, cap - sims)
       if (left <= 0) break
       const next = s.out.after
-      const ncs = order(startsOf(next).flatMap((st) => reachOf(next, st).cs)).slice(0, left)
+      const ncs = order(gated(startsOf(next).flatMap((st) => reachOf(next, st).cs), p)).slice(0, left)
       let best = -Infinity
       for (const c of ncs) {
         sims++

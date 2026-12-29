@@ -78,6 +78,9 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 #sound-btn[aria-pressed='false'] { color: var(--ink-soft); }
 .ico-orient rect { transform-box: fill-box; transform-origin: center; transition: transform .2s var(--ease-out); }
 #orient-btn[data-orient='landscape'] .ico-orient rect { transform: rotate(90deg); }
+/* guide-length button: fixed label width so cycling never moves the buttons around it */
+.ico-glen { width: 18px; height: 18px; }
+#gulen-btn .label { display: inline-block; min-width: 2.4em; text-align: center; }
 #cam-btn.open { border-color: var(--line-gold); background: rgba(48, 38, 28, .88); }
 /* the camera menu: anchored under the top-right buttons, above the HUD (5) and below dialogs (20) */
 #cam-menu { position: fixed; z-index: 7; top: calc(var(--safe-t) + 52px); right: var(--safe-r); min-width: 168px; max-width: calc(100vw - var(--safe-l) - var(--safe-r)); max-height: calc(100dvh - var(--safe-t) - 64px); overflow-y: auto; box-sizing: border-box; padding: 6px; display: flex; flex-direction: column; gap: 2px; background: linear-gradient(165deg, var(--panel-top), var(--panel) 82%); border: 1px solid var(--line-gold); border-radius: 14px; box-shadow: 0 12px 34px rgba(0, 0, 0, .5); }
@@ -215,8 +218,8 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   #update-toast:active { transform: scale(.97); }
   #hud { grid-template-columns: auto 1fr auto; grid-template-areas: 'menu toggle cam' 'board board board'; row-gap: 4px; gap: 4px 6px; }
   #score-toggle { grid-area: toggle; }
-  #menu-btn .label, #replay-btn .label, #help-btn .label, #sound-btn .label, #orient-btn .label, #cam-btn .label, #cam-btn .cam-prefix { display: none; }
-  #menu-btn, #replay-btn, #help-btn, #sound-btn, #orient-btn, #cam-btn { padding: 0; width: 40px; min-width: 0; }
+  #menu-btn .label, #replay-btn .label, #help-btn .label, #sound-btn .label, #orient-btn .label, #gulen-btn .label, #cam-btn .label, #cam-btn .cam-prefix { display: none; }
+  #menu-btn, #replay-btn, #help-btn, #sound-btn, #orient-btn, #gulen-btn, #cam-btn { padding: 0; width: 40px; min-width: 0; }
   #hud-right { gap: 4px; }
   #scoreboard { justify-self: stretch; padding: 2px 3px; border-radius: 12px; }
   .sb-player { flex: 1 1 0; min-width: 0; padding: 2px 6px; gap: 1px; border-radius: 9px; }
@@ -266,8 +269,8 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 }
 @media (max-height: 500px) and (pointer: coarse) {
   :root { --safe-t: max(6px, var(--inset-t)); --safe-b: max(6px, var(--inset-b)); --safe-l: max(8px, var(--inset-l)); --safe-r: max(8px, var(--inset-r)); --banner-top: calc(var(--safe-t) + 48px); }
-  #menu-btn .label, #replay-btn .label, #help-btn .label, #sound-btn .label, #orient-btn .label, #cam-btn .cam-prefix { display: none; }
-  #menu-btn, #replay-btn, #help-btn, #sound-btn, #orient-btn { padding: 0; width: 44px; min-width: 0; }
+  #menu-btn .label, #replay-btn .label, #help-btn .label, #sound-btn .label, #orient-btn .label, #gulen-btn .label, #cam-btn .cam-prefix { display: none; }
+  #menu-btn, #replay-btn, #help-btn, #sound-btn, #orient-btn, #gulen-btn { padding: 0; width: 44px; min-width: 0; }
   #cam-btn { padding: 0 11px; gap: 5px; font-size: 12px; min-width: 0; }
   #scoreboard { padding: 2px 3px; border-radius: 12px; }
   .sb-player { min-width: 110px; padding: 3px 8px; gap: 2px; }
@@ -558,12 +561,12 @@ legend { padding: 0; margin-bottom: var(--gap-label); font: 650 12px/1 system-ui
 #spin-disc .spin-ring::before, #spin-disc .spin-ring::after { content: ''; position: absolute; background: rgba(60, 50, 40, .24); }
 #spin-disc .spin-ring::before { left: 50%; top: 6%; bottom: 6%; width: 1px; }
 #spin-disc .spin-ring::after { top: 50%; left: 6%; right: 6%; height: 1px; }
-/* two clear layers: the inner safe zone (SPIN_SAFE_MAX = 0.50: 83.33 % of the disc, light green with a dashed rim,
-   0 % miscue) and the outer risk band (0.50–0.60: orange/red translucent ring with a solid outer stroke) */
+/* two clear layers: the inner safe zone (SPIN_SAFE_MAX = 0.36: 60 % of the disc diameter, light green with a dashed
+   rim, 0 % miscue) and the outer risk band (0.36–0.60: orange/red translucent ring with a solid outer stroke) */
 #spin-disc .spin-risk { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; box-sizing: border-box;
-  background: radial-gradient(circle closest-side, transparent 0 82.4%, rgba(226, 126, 42, .30) var(--safe, 83.33%), rgba(206, 62, 32, .52) 100%);
+  background: radial-gradient(circle closest-side, transparent 0 59.2%, rgba(226, 126, 42, .30) var(--safe, 60%), rgba(206, 62, 32, .52) 100%);
   border: 2px solid rgba(184, 54, 26, .78); box-shadow: inset 0 0 6px rgba(170, 48, 22, .35); }
-#spin-disc .spin-safe { position: absolute; left: 50%; top: 50%; width: var(--safe, 83.33%); height: var(--safe, 83.33%); transform: translate(-50%, -50%); border-radius: 50%; box-sizing: border-box; background: radial-gradient(circle at 36% 30%, rgba(255, 255, 255, .62), rgba(196, 226, 194, .42) 62%, rgba(150, 198, 150, .34) 100%); border: 1.5px dashed rgba(50, 116, 62, .88); pointer-events: none; }
+#spin-disc .spin-safe { position: absolute; left: 50%; top: 50%; width: var(--safe, 60%); height: var(--safe, 60%); transform: translate(-50%, -50%); border-radius: 50%; box-sizing: border-box; background: radial-gradient(circle at 36% 30%, rgba(255, 255, 255, .62), rgba(196, 226, 194, .42) 62%, rgba(150, 198, 150, .34) 100%); border: 1.5px dashed rgba(50, 116, 62, .88); pointer-events: none; }
 #spin-disc.risk { box-shadow: inset 0 -6px 12px rgba(0, 0, 0, .18), 0 0 0 2px rgba(230, 92, 34, .78), 0 0 14px rgba(230, 92, 34, .38); }
 #spin-disc .spin-dot { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #c8161d; box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0, 0, 0, .5); pointer-events: none; }
 #spin-disc.risk .spin-dot { background: #ff5a1f; box-shadow: 0 0 0 2px #fff, 0 0 9px 2px rgba(255, 90, 31, .85); }
@@ -633,18 +636,18 @@ legend { padding: 0; margin-bottom: var(--gap-label); font: 650 12px/1 system-ui
 
 /* --- ball in hand on a touch screen: the second step (confirm the dragged cue ball), bottom centre, clear of the
    actions on the left and the spin panel on the right --- */
-#place-confirm { position: fixed; z-index: 7; left: 50%; bottom: calc(var(--safe-b) + 12px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px; width: max-content; max-width: min(78vw, 340px); pointer-events: none; }
+#place-confirm { position: fixed; z-index: 7; left: 50%; bottom: calc(var(--safe-b) + 10px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; width: max-content; max-width: min(78vw, 320px); pointer-events: none; }
 #place-confirm[hidden] { display: none; }
-#place-confirm .place-hint { margin: 0; padding: 6px 12px; border-radius: 999px; background: rgba(16, 12, 9, .82); border: 1px solid rgba(241, 236, 226, .18); color: var(--ink-soft); font: 600 12px/1.3 system-ui, sans-serif; text-align: center; }
-#place-confirm-btn { pointer-events: auto; min-width: 132px; min-height: 46px; padding: 0 26px; background: linear-gradient(180deg, var(--gold), var(--gold-deep)); border-color: transparent; color: var(--on-gold); font-weight: 700; letter-spacing: .02em; box-shadow: 0 6px 20px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, .4); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#place-confirm .place-hint { margin: 0; padding: 4px 10px; border-radius: 999px; background: rgba(16, 12, 9, .82); border: 1px solid rgba(241, 236, 226, .18); color: var(--ink-soft); font: 600 11px/1.3 system-ui, sans-serif; text-align: center; }
+#place-confirm-btn { pointer-events: auto; min-width: 112px; min-height: 46px; padding: 0 22px; background: linear-gradient(180deg, var(--gold), var(--gold-deep)); border-color: transparent; color: var(--on-gold); font-weight: 700; letter-spacing: .02em; box-shadow: 0 6px 20px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, .4); touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 #place-confirm-btn:disabled { opacity: .45; filter: grayscale(.35); box-shadow: none; cursor: default; }
 @media (hover: hover) { #place-confirm-btn:not(:disabled):hover { filter: brightness(1.07); } }
 #place-confirm-btn:active:not(:disabled) { transform: scale(.98); }
 @media (max-width: 700px) and (orientation: portrait) { #place-confirm { bottom: calc(var(--safe-b) + 96px); } }
 @media (max-height: 500px) and (pointer: coarse) and (orientation: landscape) {
-  #place-confirm { bottom: calc(var(--safe-b) + 8px); gap: 4px; }
-  #place-confirm .place-hint { padding: 4px 10px; font-size: 11px; }
-  #place-confirm-btn { min-width: 118px; min-height: 42px; padding: 0 22px; font-size: 13px; }
+  #place-confirm { bottom: calc(var(--safe-b) + 8px); gap: 3px; }
+  #place-confirm .place-hint { padding: 3px 9px; font-size: 10.5px; }
+  #place-confirm-btn { min-width: 104px; min-height: 44px; padding: 0 20px; font-size: 13px; }
 }
 
 /* --- online: the shot clock under the scoreboard, the room's line, the lobby, the end dialog's note --- */
@@ -1154,7 +1157,8 @@ html.native-app #traj-verdict {
   /* very narrow phones: compact top bar and scoreboard so menu / toggle / right buttons never touch */
   #hud { gap: 4px 5px; }
   #hud-right { gap: 3px; }
-  #menu-btn, #replay-btn, #help-btn, #sound-btn, #orient-btn, #cam-btn { width: 36px; min-width: 0; padding: 0; }
+  #menu-btn, #replay-btn, #help-btn, #sound-btn, #orient-btn, #gulen-btn, #cam-btn { width: 36px; min-width: 0; padding: 0; }
+  #gulen-btn .label { display: none; }
   #score-toggle { padding: 0 9px; font-size: 11.5px; }
   #scoreboard { padding: 2px; }
   .sb-player { padding: 2px 4px; }

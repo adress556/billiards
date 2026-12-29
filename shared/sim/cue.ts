@@ -20,7 +20,7 @@ import { cross3 } from './vec.ts'
 export const CUE = {
   mass: 0.54,
   eTip: 0.75,
-  squirt: 0.07,
+  squirt: 0.06,
   miscue: 0.55,
   miscueKeep: 0.3,
   tableE: 0.5,
@@ -43,8 +43,14 @@ export const POWER_MAX = 7.2
 export const SPIN_CALIBRATION = 0.71
 
 /**
+ * Radius of the spin disc's safe zone (tip offset in ball radii): inside it a miscue has no chance and the spin
+ * effect is at most 1.0; from here to the 0.60 rim the risk rises. Shared by physics, the AI and the UI.
+ */
+export const SPIN_SAFE_MAX = 0.36
+
+/**
  * A cue stroke. `dir` = horizontal aim direction (normalised, must be non-zero), `power` = cue tip speed
- * (m/s, clamped to 0–8), `a` = sideways tip offset in R fractions (+ = right of the
+ * (m/s, clamped to 0–9: an 8-ball break may boost the 7.2 full pull by 20 % to 8.64), `a` = sideways tip offset in R fractions (+ = right of the
  * aim direction), `b` = vertical tip offset (+ = above centre), both clamped to |·| ≤ 0.6,
  * `elev` = sine of the cue elevation (clamped to 0–0.95; normal strokes use 0.087 ≈ 5°).
  * `miscue` (optional) is the pre-decided outcome (a fixed-seed roll at the game layer); `miscueRoll`
@@ -57,38 +63,46 @@ const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x
 
 /** Knots of the miscue probability curve: [norm, chance at full power]. Monotone non-decreasing. */
 const MIS_CURVE: readonly (readonly [number, number])[] = [
-  [0.50, 0],
-  [0.52, 0.02],
-  [0.54, 0.08],
-  [0.57, 0.25],
+  [SPIN_SAFE_MAX, 0],
+  [0.40, 0.01],
+  [0.45, 0.05],
+  [0.50, 0.14],
+  [0.55, 0.32],
   [0.60, 0.60],
   [0.85, 0.85],
 ]
 
 /**
  * Chance of a miscue for a tip offset of norm `√(a² + b²)` (in R) and tip speed `power` (m/s). Pure and
- * monotone non-decreasing in both: no risk up to the safe radius 0.50; 2 % at 0.52, 8 % at 0.54, 25 % at 0.57,
- * 60 % at the 0.60 rim (at full power). The power factor runs from 0.5 (no power) to 1.0 (full `POWER_MAX`), so
+ * monotone non-decreasing in both: no risk up to the safe radius SPIN_SAFE_MAX (0.36); 1 % at 0.40, 5 % at 0.45,
+ * 14 % at 0.50, 32 % at 0.55, 60 % at the 0.60 rim (at full power). The power factor runs from 0.5 (no power) to 1.0 (full `POWER_MAX`), so
  * a soft stroke is less likely to miscue at the same offset.
  */
 /**
  * Spin effect multiplier for a tip offset of norm `√(a² + b²)` (in R) and cue tip speed `power` (m/s):
- * inside the safe zone (0…0.50) it rises linearly from 0.85 (centre) to 1.00 (safe edge); in the outer risk
- * band (0.50…0.60) from 1.00 to 1.25 (stronger, capped at 1.25); times the power factor 0.85 + 0.30·(power/POWER_MAX)
+ * inside the safe zone (0…SPIN_SAFE_MAX = 0.36) it rises linearly from 0.85 (centre) to 1.00 (safe edge); in the
+ * outer risk band (0.36…0.60) from 1.00 to 1.25 (stronger, capped at 1.25); times the power factor 0.85 + 0.30·(power/POWER_MAX)
  * (soft 0.85, half 1.00, full 1.15). Total clamped to [0.7, 1.45]. Pure and monotone non-decreasing in both.
  */
 export function spinEffect(norm: number, power: number): number {
   const n = Number.isFinite(norm) ? Math.max(0, norm) : 0
-  const region = n <= 0.5 ? 0.85 + 0.15 * (n / 0.5) : n < 0.6 ? 1 + 0.25 * ((n - 0.5) / 0.1) : 1.25
+  const region = n <= SPIN_SAFE_MAX ? 0.85 + 0.15 * (n / SPIN_SAFE_MAX) : n < 0.6 ? 1 + 0.25 * ((n - SPIN_SAFE_MAX) / (0.6 - SPIN_SAFE_MAX)) : 1.25
   const p = Number.isFinite(power) ? clamp(power / POWER_MAX, 0, 1) : 0
   return clamp(region * (0.85 + 0.3 * p), 0.7, 1.45)
 }
 
 /**
+ * Power share of the squirt: 0.25 at no power up to 1 at full `POWER_MAX` (soft strokes deflect much less).
  * The cue ball's initial horizontal direction after the tip's squirt: `dir` (any non-zero vector) turned away
- * from the hit side by `CUE.squirt · a` (a clamped to ±0.6). The one source for `strikeCue` and the aim guide.
+ * from the hit side by `CUE.squirt · a · squirtPower(power)` (a clamped to ±0.6, power clamped to 0…POWER_MAX for
+ * the share). The one source for `strikeCue` (with the shot's power) and the aim guide (with the previewed power).
  */
-export function cueLaunchDir(dir: Vec2, a: number): Vec2 {
+export function squirtPower(power: number): number {
+  const p = Number.isFinite(power) ? clamp(power / POWER_MAX, 0, 1) : 0
+  return 0.25 + 0.75 * p
+}
+
+export function cueLaunchDir(dir: Vec2, a: number, power = POWER_MAX): Vec2 {
   const l = Math.sqrt(dir.x * dir.x + dir.y * dir.y)
   if (!(Number.isFinite(l) && l > 0)) return { x: dir.x, y: dir.y }
   const dx = dir.x / l
@@ -96,8 +110,9 @@ export function cueLaunchDir(dir: Vec2, a: number): Vec2 {
   const aa = Number.isFinite(a) ? clamp(a, -0.6, 0.6) : 0
   const rgtX = dy
   const rgtY = -dx
-  const sx = dx - CUE.squirt * aa * rgtX
-  const sy = dy - CUE.squirt * aa * rgtY
+  const k = CUE.squirt * aa * squirtPower(power)
+  const sx = dx - k * rgtX
+  const sy = dy - k * rgtY
   const sl = Math.sqrt(sx * sx + sy * sy)
   return { x: sx / sl, y: sy / sl }
 }
@@ -145,7 +160,7 @@ export function strikeCue(w: World, shot: Shot): { miscue: boolean; speed: numbe
     throw new Error('shot values must be finite')
   const l = Math.sqrt(dir.x * dir.x + dir.y * dir.y)
   if (!(l > 0)) throw new Error('shot direction must be non-zero')
-  const power = clamp(shot.power, 0, 8)
+  const power = clamp(shot.power, 0, 9)
   if (power === 0) return { miscue: false, speed: 0 }
   const a = clamp(shot.a, -0.6, 0.6)
   const b = clamp(shot.b, -0.6, 0.6)
@@ -172,7 +187,7 @@ export function strikeCue(w: World, shot: Shot): { miscue: boolean; speed: numbe
 
   // horizontal velocity along d, turned by the squirt angle away from the hit side (same source as the guide)
   const vh = (P * cosE) / m
-  const launch = cueLaunchDir(dir, a)
+  const launch = cueLaunchDir(dir, a, power)
   let vx = vh * launch.x
   let vy = vh * launch.y
   const k = (P / I) * SPIN_CALIBRATION * spinEffect(norm, power)

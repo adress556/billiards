@@ -32,7 +32,7 @@ import { bindZoom } from './input/zoom.ts'
 import { createBadges } from './ui/badges.ts'
 import { createTrajOverlay } from './ui/traj-overlay.ts'
 import { modalOpen } from './ui/dialogs.ts'
-import { loadSettings } from './ui/settings.ts'
+import { loadSettings, nextGuideLen } from './ui/settings.ts'
 import { createAudio, renderAmbience, renderDemoReport, renderStroke } from './audio/engine.ts'
 import { eightRulesOf, type EightRules, type GameKind } from '../../shared/game/index.ts'
 import { createPwa } from './app/pwa.ts'
@@ -237,6 +237,7 @@ const host = createGameHost({
     cheat: () => cheat,
     padIntents: () => pad.intents(),
     padPower: () => !padHold && (padState?.().used ?? false),
+    guideLen: () => liveSettings.guideLen,
     note: (k) => note(k, 3500), result: (r) => flow.result(r), reducedMotion: () => vw.reducedMotion.matches,
     keepStroke: params.get('debug') === '1' && params.get('keepstroke') === '1',
     oldCam: params.get('debug') === '1' && params.get('oldcam') === '1',
@@ -335,6 +336,8 @@ const hud = createHud({
   orientation: () => (matchMedia('(pointer: coarse)').matches ? currentOrientation(window.innerWidth, window.innerHeight) : null),
   toggleOrientation: () => toggleOrientation(),
   guideLevel: () => guideLevel,
+  guideLen: () => liveSettings.guideLen,
+  cycleGuideLen: () => flow.setGuideLen(nextGuideLen(liveSettings.guideLen)),
   menu: () => flow.pause(), undo: () => host.session.undo(), rerack: () => host.session.rerack(), replace: () => host.session.replace(),
   help: () => openTour(),
   recall: () => host.session.recall(), replay: () => host.session.toggleReplay(),
@@ -386,6 +389,7 @@ const flow = createFlow({
     liveSettings = s
     if (s.lang !== prev.lang) setLang(s.lang)
     if (s.guides !== prev.guides) guideLevel = s.guides
+    if (s.guideLen !== prev.guideLen) host.session.guideLenChanged()
     if (s.orient !== prev.orient) rotateHint?.setPref(s.orient)
     if (s.location !== prev.location) {
       syncTheme(s.location)

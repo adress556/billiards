@@ -15,6 +15,7 @@ import {
   type Outcome,
 } from '../../shared/ai/index.ts'
 import { pocketAim } from '../../shared/ai/geometry.ts'
+import { SPIN_SAFE_MAX } from '../../shared/sim/cue.ts'
 import { rng } from '../../shared/rng.ts'
 import { ball, poolWorld } from '../helpers/rules.ts'
 
@@ -42,7 +43,12 @@ function groupsGame(balls: Record<number, { x: number; y: number }>, cue: { x: n
   return g
 }
 
-/** Ball 1 0.5 m from the top-right corner aim, cue 0.5 m behind on the same line; the 8 far away. */
+/**
+ * Ball 1 0.3 m from the top-right corner aim, cue 0.3 m behind on the same line; the 8 far away.
+ * P6b: a 0.5 m / 1.0 m straight pot is a ~70 % shot for level 3 with the new execution noise of 0.002 rad
+ * (the jaw clearance only allows ~0.8° of object-ball error, and a 0.5 m cue distance magnifies direction
+ * error 8.8×), so the gimme fixture sits closer. Measured seeds 1–16: lv0 6, lv1 11, lv2 13, lv3 16 pots.
+ */
 function straightIn(): Game {
   const base = newGame('8ball', 1, 0)
   const t = base.world.table
@@ -51,8 +57,8 @@ function straightIn(): Game {
   const l = Math.sqrt(aim.x * aim.x + aim.y * aim.y)
   const u = { x: aim.x / l, y: aim.y / l }
   return groupsGame(
-    { 1: { x: aim.x - 0.5 * u.x, y: aim.y - 0.5 * u.y }, 8: { x: -0.9, y: -0.45 }, 9: { x: -1.0, y: 0.45 } },
-    { x: aim.x - 1.0 * u.x, y: aim.y - 1.0 * u.y },
+    { 1: { x: aim.x - 0.3 * u.x, y: aim.y - 0.3 * u.y }, 8: { x: -0.9, y: -0.45 }, 9: { x: -1.0, y: 0.45 } },
+    { x: aim.x - 0.6 * u.x, y: aim.y - 0.6 * u.y },
   )
 }
 
@@ -93,7 +99,7 @@ describe('noise', () => {
     expect(Math.abs(s / n)).toBeLessThan(0.03)
     expect(Math.abs(Math.sqrt(s2 / n - (s / n) * (s / n)) - 1)).toBeLessThan(0.03)
   })
-  it('perturb with level 3: direction deviation mean ≤ 0.002 rad, σ within 20 % of its angleSigma; spin stays in the 0.6 disc', () => {
+  it('perturb with level 3: direction deviation mean ≤ 0.002 rad, σ within 20 % of its angleSigma; spin stays in the safe disc', () => {
     const p = LEVELS[3]
     const r = rng(11)
     const shot = { dir: { x: 0.6, y: 0.8 }, power: 4, a: 0.55, b: -0.2, elev: 0.087 }
@@ -103,7 +109,7 @@ describe('noise', () => {
       const l = Math.sqrt(s.dir.x * s.dir.x + s.dir.y * s.dir.y)
       expect(l).toBeCloseTo(1, 12)
       devs.push((shot.dir.x * s.dir.y - shot.dir.y * s.dir.x) / l) // sin of the signed deviation
-      expect(s.a * s.a + s.b * s.b).toBeLessThanOrEqual(0.36 + 1e-12)
+      expect(s.a * s.a + s.b * s.b).toBeLessThanOrEqual(SPIN_SAFE_MAX * SPIN_SAFE_MAX + 1e-12)
       expect(s.power).toBeGreaterThan(0)
       expect(s.power).toBeLessThanOrEqual(8)
       expect(s.elev).toBe(shot.elev)
@@ -156,7 +162,9 @@ describe('simulateMove / score', () => {
     expect(score({ ...base, frameLost: true }, 0, p)).toBe(-10)
     expect(score({ ...base, foul: true }, 0, p)).toBeLessThanOrEqual(-1)
     expect(score({ ...base, continues: true, legalPot: true, points: 5 }, 0, p)).toBeGreaterThanOrEqual(1.5)
-    expect(score(base, 0, LEVELS[0])).toBe(-0.5)
+    // every level plays safeties now: a miss costs the opponent's position; the flat −0.5 is only the safety-off mode
+    expect(score(base, 0, LEVELS[0])).toBe(-positionValue(g, 1))
+    expect(score(base, 0, { ...LEVELS[0], safety: false })).toBe(-0.5)
     expect(score(base, 0, p)).toBe(-positionValue(g, 1))
   })
   it('positionValue: 0 when the frame is over, > 0 with an easy pot', () => {

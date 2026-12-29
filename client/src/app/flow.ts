@@ -335,6 +335,10 @@ export function createFlow(d: FlowDeps) {
     setOrient(orient: Settings['orient']): void {
       setSettings({ ...settings, orient })
     },
+    /** Guide-length button: remembers short / mid / long / auto in the settings. */
+    setGuideLen(guideLen: Settings['guideLen']): void {
+      setSettings({ ...settings, guideLen })
+    },
     /**
      * Once per frame. While a stroke starts and runs (`busy`) nothing on the page changes: the controller already
      * holds the game after the stroke (the scoreboard would give the result away), and any layout change in those

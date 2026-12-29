@@ -41,11 +41,12 @@ describe('cushion', () => {
   })
 
   it('senkrechter Aufprall, rollende Kugel 1 m/s', () => {
-    // Mathavan et al. 2010 (e 0.98, μ 0.14, fitted to measured rebounds): a rolling ball keeps most of its speed;
-    // measured here 0.955 (pool, sin θ 0.27); the snooker cushion (sin θ 0.4) 0.92, see the next test
+    // P6b cushion calibration: e = 0.90 (was Mathavan's 0.98), friction 0.15; the rolling ball comes off with
+    // ≈ 0.87 m/s (was 0.955), the snooker cushion (sin θ 0.4) with ≈ 0.836 (was 0.92), see the next test
     const b = hit(0, -1, rolling(0, -1))
-    expect(b.v.y).toBeGreaterThanOrEqual(0.9)
-    expect(b.v.y).toBeLessThanOrEqual(0.98)
+    expect(b.v.y).toBeCloseTo(0.8695, 3)
+    expect(b.v.y).toBeGreaterThanOrEqual(0.86)
+    expect(b.v.y).toBeLessThanOrEqual(0.88)
   })
 
   it('Kugel ohne Drall unter 45°', () => {
@@ -56,7 +57,7 @@ describe('cushion', () => {
     expect(a).toBeLessThan(45)
   })
 
-  it('Snooker: höhere Bande (sin θ 2/5), rollend senkrecht 1 m/s → ~0.92 zurück', () => {
+  it('Snooker: höhere Bande (sin θ 2/5), rollend senkrecht 1 m/s → ~0.84 zurück', () => {
     const s = makeTable('snooker')
     expect(s.physics.noseH / s.R - 1).toBeCloseTo(0.4, 12)
     const sy = s.width / 2
@@ -64,8 +65,9 @@ describe('cushion', () => {
     const b = mk(1.0, -sy + s.R - 0.0005, 0, -1, { x: 1 / s.R, y: 0, z: 0 })
     const c = cushionContact(b, seg, s.R)!
     bounceCushion(b, c.n, c.depth, s.R, s.m, s.physics)
-    expect(b.v.y).toBeGreaterThan(0.88)
-    expect(b.v.y).toBeLessThan(0.95)
+    expect(b.v.y).toBeCloseTo(0.8361, 3)
+    expect(b.v.y).toBeGreaterThan(0.82)
+    expect(b.v.y).toBeLessThan(0.86)
   })
 
   it('Effet ändert den Winkel', () => {

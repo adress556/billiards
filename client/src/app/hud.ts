@@ -1,4 +1,5 @@
 import type { GuideLevel } from '../params.ts'
+import type { GuideLenSetting } from '../aim/predict.ts'
 import { onLang, t, type Key } from '../i18n.ts'
 import { HintMemory, hintShown, renderControlBar, RepickMemory } from '../ui/hint.ts'
 import type { PadVendor } from '../input/pad-nav.ts'
@@ -6,6 +7,7 @@ import { CAM_MODES, type CamMode } from '../render/camera.ts'
 
 const CAM_KEY: Record<CamMode, Key> = { aim: 'cam.aim', top: 'cam.top', tv: 'cam.tv', side: 'cam.side', far: 'cam.far', corner: 'cam.corner', end: 'cam.end' }
 const GUIDE_KEY: Record<GuideLevel, Key> = { off: 'guides.off', line: 'guides.line', ghost: 'guides.ghost' }
+export const GUIDE_LEN_KEY: Record<GuideLenSetting, Key> = { short: 'guideLen.short', mid: 'guideLen.mid', long: 'guideLen.long', auto: 'guideLen.auto' }
 
 /** One row of the camera menu: every camera mode in its cycling order, named and checked for the current one. */
 export type CamMenuItem = { mode: CamMode; key: Key; checked: boolean }
@@ -31,6 +33,10 @@ export interface HudOptions {
   /** The orientation button: requests the other orientation and saves the preference. */
   toggleOrientation?: () => void
   guideLevel: () => GuideLevel
+  /** Guide-line length setting (short / mid / long / auto); missing hides the button's text state default `auto`. */
+  guideLen?: () => GuideLenSetting
+  /** The guide-length button: advances the setting (short → mid → long → auto), saved with the settings. */
+  cycleGuideLen?: () => void
   menu: () => void
   undo: () => void
   rerack: () => void
@@ -73,6 +79,7 @@ export function createHud(o: HudOptions) {
   const camMenu = document.getElementById('cam-menu')
   const soundBtn = document.getElementById('sound-btn') as HTMLButtonElement | null
   const orientBtn = document.getElementById('orient-btn') as HTMLButtonElement | null
+  const glenBtn = document.getElementById('gulen-btn') as HTMLButtonElement | null
   const actions = document.getElementById('actions')!
   const undoBtn = document.getElementById('undo-btn') as HTMLButtonElement
   const rerackBtn = document.getElementById('rerack-btn') as HTMLButtonElement
@@ -102,6 +109,11 @@ export function createHud(o: HudOptions) {
     e.preventDefault()
     e.stopPropagation()
     o.toggleOrientation?.()
+  })
+  glenBtn?.addEventListener('click', (e) => {
+    e.preventDefault()
+    e.stopPropagation()
+    o.cycleGuideLen?.()
   })
   undoBtn.addEventListener('click', o.undo)
   rerackBtn.addEventListener('click', o.rerack)
@@ -247,6 +259,14 @@ export function createHud(o: HudOptions) {
         attr(orientBtn, 'title', actLabel)
         attr(orientBtn, 'data-orient', cur)
       }
+    }
+    if (glenBtn) {
+      const cur = o.guideLen?.() ?? 'auto'
+      const label = t(GUIDE_LEN_KEY[cur])
+      text(glenBtn.querySelector('.label')!, label)
+      attr(glenBtn, 'aria-label', `${t('hud.guideLen')}: ${label}`)
+      attr(glenBtn, 'title', t('hud.guideLenKey'))
+      attr(glenBtn, 'data-glen', cur)
     }
     text(menuBtn.querySelector('.label')!, t('hud.menu'))
     attr(menuBtn, 'aria-label', t('hud.menu'))

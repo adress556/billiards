@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { newGame, type Game } from '../../shared/game/index.ts'
 import { breakNote, groupPl, hudModel, playerNames, traysOf, turnChange } from '../../client/src/ui/hud.ts'
-import { camMenuItems } from '../../client/src/app/hud.ts'
+import { GUIDE_LEN_KEY, camMenuItems } from '../../client/src/app/hud.ts'
+import { GUIDE_LENS } from '../../client/src/ui/settings.ts'
 import type { EightState, Verdict } from '../../shared/game/index.ts'
 import { setLang, t, tf } from '../../client/src/i18n.ts'
 
@@ -130,6 +132,41 @@ describe('camera menu (P6)', () => {
       for (const i of items) expect(t(i.key).length).toBeGreaterThan(0)
     }
     setLang('de')
+  })
+})
+
+describe('guide-length button (P6b)', () => {
+  it('every setting has its i18n label in all three languages', () => {
+    expect(GUIDE_LENS.map((l) => GUIDE_LEN_KEY[l])).toEqual(['guideLen.short', 'guideLen.mid', 'guideLen.long', 'guideLen.auto'])
+    setLang('zh')
+    expect(GUIDE_LENS.map((l) => t(GUIDE_LEN_KEY[l]))).toEqual(['短', '标准', '长', '自动'])
+    expect(t('hud.guideLen').length).toBeGreaterThan(0)
+    expect(t('hud.guideLenKey').length).toBeGreaterThan(0)
+    for (const l of ['de', 'en'] as const) {
+      setLang(l)
+      for (const k of Object.values(GUIDE_LEN_KEY)) expect(t(k).length).toBeGreaterThan(0)
+      expect(t('hud.guideLen').length).toBeGreaterThan(0)
+      expect(t('hud.guideLenKey').length).toBeGreaterThan(0)
+    }
+    setLang('de')
+  })
+  it('the top-right HUD carries the button (icon + short label) and the label slot has a fixed width', () => {
+    const html = readFileSync(new URL('../../client/index.html', import.meta.url), 'utf8')
+    const btn = html.match(/<button id="gulen-btn"[^>]*>([\s\S]*?)<\/button>/)
+    expect(btn).not.toBeNull()
+    expect(btn![0]).toContain('class="hud-btn"')
+    expect(btn![0]).toContain('data-glen="auto"')
+    expect(btn![1]).toContain('ico-glen')
+    expect(btn![1]).toContain('class="label"')
+    // in the top-right group, before the camera button
+    const right = html.slice(html.indexOf('id="hud-right"'))
+    expect(right.indexOf('id="gulen-btn"')).toBeGreaterThan(-1)
+    expect(right.indexOf('id="gulen-btn"')).toBeLessThan(right.indexOf('id="cam-btn"'))
+    const css = readFileSync(new URL('../../client/src/style.css', import.meta.url), 'utf8')
+    expect(css).toContain('.ico-glen')
+    expect(css).toMatch(/#gulen-btn \.label \{[^}]*min-width/)
+    // touch target: the shared HUD button is at least 44 px tall and wide
+    expect(css).toMatch(/\.hud-btn \{[^}]*min-height: 44px[^}]*min-width: 44px/)
   })
 })
 

@@ -139,6 +139,25 @@ function checkInvariant(world: World, rules: EightState | SnookerState): void {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
+/** Extra cue tip speed on the first stroke of an 8-ball break (full pull 7.2 → 8.64 m/s, +20 %). */
+export const BREAK_POWER_BOOST = 1.2
+
+/** True only for the opening stroke of an 8-ball frame (Chinese or WPA/pub): shot 0 in the break phase. */
+export function isEightBreak(g: Pick<Game, 'kind' | 'shotNo' | 'rules'>): boolean {
+  return g.kind === '8ball' && g.shotNo === 0 && g.rules.kind === '8ball' && g.rules.phase === 'break'
+}
+
+/** The cue tip speed actually played: the shot's power, boosted by 20 % on an 8-ball break. Snooker is unchanged. */
+export function effectivePower(g: Pick<Game, 'kind' | 'shotNo' | 'rules'>, power: number): number {
+  return isEightBreak(g) ? power * BREAK_POWER_BOOST : power
+}
+
+/** The played shot with its effective break power; direction, spin and elevation are unchanged. */
+export function effectiveShot(g: Pick<Game, 'kind' | 'shotNo' | 'rules'>, shot: Shot): Shot {
+  const power = effectivePower(g, shot.power)
+  return power === shot.power ? shot : { ...shot, power }
+}
+
 /** Shape and values of an untrusted `PlayInput` (game-independent part). */
 function shotOk(input: unknown): input is PlayInput {
   if (!isObj(input) || !isObj(input.shot)) return false
@@ -186,7 +205,8 @@ export function play(g: Game, input: PlayInput, onFrame?: (t: number, w: World) 
   const w = copyWorld(g.world)
   if (input.place) putAt(w, CUE_ID, input.place)
   const before = copyWorld(w)
-  strikeCue(w, input.shot)
+  // the one shared stroke entry: an 8-ball break's first stroke gets +20 % power here (people, AI, replay alike)
+  strikeCue(w, effectiveShot(g, input.shot))
   const res = simulate(w, onFrame, frameEvery)
   if (res.timedOut) throw new Error('simulation timed out')
   const facts = factsFrom(res.events, before)

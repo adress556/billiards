@@ -1,9 +1,9 @@
 import { Vector3, type PerspectiveCamera } from 'three'
 import { cueLaunchDir, type SimEvent, type Table, type Vec2 } from '../../../shared/sim/index.ts'
-import { gameHash, legalTargetBalls, needsCall, needsNomination, rollMiscue, type EightRules, type Game, type GameKind, type PlayInput, type PlayResult, type Player, type PotEntry } from '../../../shared/game/index.ts'
+import { effectivePower, effectiveShot, gameHash, legalTargetBalls, needsCall, needsNomination, rollMiscue, type EightRules, type Game, type GameKind, type PlayInput, type PlayResult, type Player, type PotEntry } from '../../../shared/game/index.ts'
 import type { AiLevel } from '../../../shared/ai/index.ts'
 import { AiTurn, MIN_THINK, type AiAction, type AiThinker } from '../game/ai-turn.ts'
-import { firstContact, guideLines, type Contact } from '../aim/predict.ts'
+import { guideLenFactor, guideLines, shotContact, type Contact, type GuideLenSetting } from '../aim/predict.ts'
 import { computeHazardZones, computeSnapTargets, MagneticSnap, type HazardZone, type SnapTarget } from '../aim/snap.ts'
 import { computeTrajectory, type TrajectoryData } from '../aim/trajectory.ts'
 import type { GuideData } from '../render/guides.ts'
@@ -108,6 +108,8 @@ export interface SessionDeps {
   ai?: { player: Player; level: AiLevel; runner: AiThinker; remote?: boolean } | null
   /** The 8-ball rules of a match (default WPA). */
   aiLock?: boolean
+  /** Current guide-line length setting (`Settings.guideLen`); missing = `mid` (standard). */
+  guideLen?: () => GuideLenSetting
   /** Debug only (`&aimshare=1`): one set of spin and elevation for everyone, the computer included (the e2e counter variant). */
   aimShare?: boolean
   /** Debug only (`&elevfromshown=1`): ↑/↓ step from the lifted elevation instead of the wish (the e2e counter variant). */
@@ -184,6 +186,9 @@ export function createSession(d: SessionDeps) {
   let preview: { id: number; p: Vec2; ok: boolean; from: 'place' | 'move' } | null = null
   /** Where an invalid drop was refused (the red ring stays a moment). */
   let refused: { p: Vec2; until: number } | null = null
+  /** Touch two-step placement: the ball is held/dragged right now (hides the confirm button), and the user has pressed once. */
+  let placeDrag = false
+  let placeInteracted = false
   let clock = 0
   const aim = new Aim(defaultAim(shots.game, cuePos()))
   /** Each person's own spin and elevation (hot seat: one set per player); the computer's turn keeps none of its own. */
@@ -308,7 +313,7 @@ export function createSession(d: SessionDeps) {
     const liveTable = shots.game.world.table
     const key = `${shots.game.seed}:${shots.game.shotNo}:${liveTable.defects ? 1 : 0}:${call ?? 'n'}:${p.x.toFixed(4)}:${p.y.toFixed(4)}:${s.dir.x.toFixed(4)}:${s.dir.y.toFixed(4)}:${s.a.toFixed(4)}:${s.b.toFixed(4)}:${s.elev.toFixed(4)}:${pull.toFixed(4)}:${snapped ? 1 : 0}`
     if (trajCache?.key === key) return trajCache.data
-    const data = computeTrajectory(shots.game.world, liveTable, p, aimToShot({ ...s, pull }), padPercent(pull), snapped, shots.game, d.mode === 'training', call)
+    const data = computeTrajectory(shots.game.world, liveTable, p, effectiveShot(shots.game, aimToShot({ ...s, pull })), padPercent(pull), snapped, shots.game, d.mode === 'training', call)
     trajCache = { key, data }
     return data
   }
@@ -323,12 +328,17 @@ export function createSession(d: SessionDeps) {
     const balls = w.balls.map((b) => (b.id === 0 ? { ...b, p: { x: p.x, y: p.y }, z: 0, potted: false } : b))
     const wasBlocked = aim.blocked
     aim.setMin(minElevation({ ...w, balls }, 0, s.dir, undefined, { a: s.a, b: s.b }))
-    // the cue ball leaves along the squirted direction when side spin is applied (the same formula as strikeCue)
-    const launch = cueLaunchDir(s.dir, s.a)
-    const c = firstContact({ balls }, table, 0, launch, p)
+    // the cue ball leaves along the squirted direction when side spin is applied (the same formula and the same power
+    // as strikeCue: the guide previews the stroke at the pull it would really be played with — 45 % at rest, and the
+    // 8-ball break boost of play() included so the break preview matches the stroke)
+    const previewPower = effectivePower(shots.game, power(previewPull()))
+    const launch = cueLaunchDir(s.dir, s.a, previewPower)
+    // the contact follows the simulated cue strike and cloth slide (squirt + swerve at a raised cue), not a straight ray
+    const c = shotContact({ balls }, table, { dir: s.dir, power: previewPower, a: s.a, b: s.b, elev: s.elev }, p)
     contact = c
-    const pw = Math.min(1, Math.max(0.25, power(aim.state.pull) / POWER_MAX))
-    guide = { from: { x: p.x, y: p.y }, lines: guideLines(p, c, launch, 3, { table, b: s.b, power: pw }), ghost: c?.kind === 'ball' ? c.ghost : null }
+    const pw = Math.min(1, Math.max(0.25, previewPower / POWER_MAX))
+    const lf = guideLenFactor(d.guideLen?.() ?? 'mid', c, table)
+    guide = { from: { x: p.x, y: p.y }, lines: guideLines(p, c, launch, 3, { table, b: s.b, power: pw, lenFactor: lf }), ghost: c?.kind === 'ball' ? c.ghost : null }
     if (aim.blocked && !wasBlocked && canAim()) d.note('cueBlocked')
     // what the aim camera keeps clear of the HUD: the ghost ball and the object ball (debug &oldaim=1: the old fixed pose)
     rig.aim(p, s.dir, s.elev, d.oldAim ? undefined : c?.kind === 'ball' ? [c.ghost, c.ball] : [])
@@ -388,6 +398,8 @@ export function createSession(d: SessionDeps) {
     if (!canRepick()) return false
     const was = shots.placement
     if (!shots.unplace()) return false
+    placeDrag = false
+    placeInteracted = false
     atRest(snap.t)
     suggest(was)
     newAim()
@@ -412,8 +424,9 @@ export function createSession(d: SessionDeps) {
   function fire(pull: number, shownPull: number): void {
     const shot = aimToShot({ ...aim.state, pull })
     const g = shots.game
-    // deterministic miscue roll from the fixed seed, stroke number and seat: worker, replay and re-simulation agree
-    const { miscue } = rollMiscue(g.seed, g.shotNo, g.rules.turn, shot.a, shot.b, shot.power)
+    // deterministic miscue roll from the fixed seed, stroke number and seat: worker, replay and re-simulation agree.
+    // The roll uses the power actually struck: the 8-ball break's +20 % is applied here as in `play`.
+    const { miscue } = rollMiscue(g.seed, g.shotNo, g.rules.turn, shot.a, shot.b, effectivePower(g, shot.power))
     launch(shots.inputFor({ ...shot, miscue }), shownPull)
   }
   /** Strikes `input` (the person's aim, or the computer's move as it chose it); the cue is drawn from `shownPull`. */
@@ -485,8 +498,11 @@ export function createSession(d: SessionDeps) {
     },
     move(m: number): void {
       if (!gesture) gesture = new PullGesture()
+      const was = gesture.now
       gesture.move(m)
       aim.setPull(gesture.now)
+      // the guide follows the pull (its power changes the squirt); only when the pull really changed
+      if (gesture.now !== was && canAim()) aimChanged()
     },
     /** `atNow`: strike with the current pull, not the deepest (a finger: what it holds is what strikes). */
     release(atNow = false): void {
@@ -495,11 +511,13 @@ export function createSession(d: SessionDeps) {
       const p = g ? (atNow || d.cheat?.() ? g.releaseNow() : g.release()) : null
       if (p === null || !canAim()) {
         aim.setPull(0)
+        if (canAim()) aimChanged()
         return
       }
       if (aim.blocked) {
         aim.setPull(0)
         d.note('cueBlocked')
+        aimChanged()
         return
       }
       fire(p, g!.now)
@@ -508,6 +526,7 @@ export function createSession(d: SessionDeps) {
       gesture = null
       keyPulling = false
       aim.setPull(0)
+      if (canAim()) aimChanged()
     },
   }
 
@@ -595,6 +614,8 @@ export function createSession(d: SessionDeps) {
     if (z && at && placeOk(shots.game.world, z, at) && shots.placeCue(at)) {
       preview = null
       refused = null
+      placeDrag = false
+      placeInteracted = false
       atRest(snap.t)
       newAim()
       changed()
@@ -606,6 +627,16 @@ export function createSession(d: SessionDeps) {
   /** Puts the cue ball in hand at `p` (pointer or keys): previewed while valid, placed on release / Enter. On a touch
    * screen (coarse pointer) the release only keeps the preview; the confirm button commits it (`placeConfirm`). */
   function placeAt(p: Vec2 | null, stage: 'down' | 'move' | 'up' | 'cancel'): void {
+    if (stage === 'down') {
+      placeDrag = true
+      placeInteracted = true
+    } else if (stage === 'move') {
+      placeDrag = true
+      placeInteracted = true
+    } else {
+      placeDrag = false
+      if (stage === 'up') placeInteracted = true
+    }
     if (stage === 'up' || stage === 'cancel') dragRepick = false
     if (stage === 'cancel') {
       suggest()
@@ -1024,6 +1055,10 @@ export function createSession(d: SessionDeps) {
   }
 
   return {
+    /** The guide-length setting changed (HUD button / settings panel): rebuild the guide lines now. */
+    guideLenChanged(): void {
+      if (interactive) aimChanged()
+    },
     /** Updates live worn-table physics when switching location mid-game offline, invalidating cached trajectory. */
     setWorn(next: boolean): void {
       shots.setWorn(next)
@@ -1092,9 +1127,10 @@ export function createSession(d: SessionDeps) {
     placeConfirm: (): { show: boolean; enabled: boolean } => {
       const placingNow = placing()
       const valid = !!preview && preview.from === 'place' && preview.ok && !!zone()
+      const base = { twoStep: coarsePointer, placing: placingNow, dragging: placeDrag, hasInteracted: placeInteracted }
       return {
-        show: confirmEnabled({ twoStep: coarsePointer, placing: placingNow, previewValid: true, pointerGood: true }),
-        enabled: confirmEnabled({ twoStep: coarsePointer, placing: placingNow, previewValid: valid, pointerGood: valid }),
+        show: confirmEnabled({ ...base, previewValid: true, pointerGood: true }),
+        enabled: confirmEnabled({ ...base, previewValid: valid, pointerGood: valid }),
       }
     },
     /** Commits the previewed cue ball (the confirm button); the two-step placement only. */
@@ -1334,6 +1370,10 @@ export function createSession(d: SessionDeps) {
      */
     advance(dt: number): { step: number; played: boolean } {
       clock += dt
+      if (!placing()) {
+        placeDrag = false
+        placeInteracted = false
+      }
       if (own()) aimChanged()
       controls(dt)
       aiFrame(dt)

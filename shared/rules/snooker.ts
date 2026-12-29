@@ -144,6 +144,25 @@ function respot(after: World, ids: number[]): Placement[] {
   return out
 }
 
+/**
+ * Training (no rules): a copy of `w` with every potted colour (ids 16–21) respotted by the WPBSA rule (highest
+ * value first, via `respotColour` and `snookerSpots`), at rest. Reds and the cue ball are left as they are; an
+ * unchanged world is returned when no colour is potted.
+ */
+export function respotPottedColours(w: World): World {
+  const ids = w.balls.filter((b) => isColour(b.id) && b.potted).map((b) => b.id)
+  if (ids.length === 0) return w
+  const pl = respot(w, ids)
+  const at = new Map(pl.map((x) => [x.id, x.p]))
+  return {
+    table: w.table,
+    balls: w.balls.map((b) => {
+      const p = at.get(b.id)
+      return p ? { ...b, p: { x: p.x, y: p.y }, v: { x: 0, y: 0 }, w: { x: 0, y: 0, z: 0 }, z: 0, vz: 0, potted: false } : b
+    }),
+  }
+}
+
 /** Frame over (higher score wins) or, on a tie, the re-spotted black. */
 function endFrame(s: SnookerState, scores: [number, number], after: World, foul: FoulCode | null, misses: [number, number]): Verdict<SnookerState> {
   if (scores[0] === scores[1]) {

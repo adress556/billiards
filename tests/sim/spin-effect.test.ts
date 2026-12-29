@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeTable } from '../../shared/sim/table.ts'
-import { CUE, POWER_MAX, SPIN_CALIBRATION, cueLaunchDir, miscueChance, spinEffect, strikeCue } from '../../shared/sim/index.ts'
+import { CUE, POWER_MAX, SPIN_CALIBRATION, cueLaunchDir, miscueChance, spinEffect, squirtPower, strikeCue } from '../../shared/sim/index.ts'
 import type { Shot, World } from '../../shared/sim/index.ts'
 import type { Ball } from '../../shared/sim/types.ts'
 
@@ -14,16 +14,17 @@ const shot = (s: Partial<Shot>): Shot => ({ dir: { x: 1, y: 0 }, power: 4, a: 0,
 describe('spinEffect: tip offset and power multiplier', () => {
   it('follows the two linear branches and the power factor', () => {
     const half = POWER_MAX / 2
-    // safe zone 0..0.50: 0.85 → 1.00; risk band 0.50..0.60: 1.00 → 1.25; times 0.85 + 0.30·(power/POWER_MAX)
+    // safe zone 0..0.36: 0.85 → 1.00; risk band 0.36..0.60: 1.00 → 1.25; times 0.85 + 0.30·(power/POWER_MAX)
     expect(spinEffect(0, half)).toBeCloseTo(0.85 * 1.0, 12)
-    expect(spinEffect(0.25, half)).toBeCloseTo(0.925 * 1.0, 12)
-    expect(spinEffect(0.5, half)).toBeCloseTo(1.0, 12)
-    expect(spinEffect(0.55, half)).toBeCloseTo(1.125, 12)
+    expect(spinEffect(0.18, half)).toBeCloseTo(0.925 * 1.0, 12)
+    expect(spinEffect(0.36, half)).toBeCloseTo(1.0, 12)
+    expect(spinEffect(0.48, half)).toBeCloseTo(1.125, 12)
     expect(spinEffect(0.6, half)).toBeCloseTo(1.25, 12)
-    // power factor: soft 0.85, half 1.00, full 1.15
-    expect(spinEffect(0.3, 0)).toBeCloseTo(0.94 * 0.85, 12)
-    expect(spinEffect(0.3, POWER_MAX)).toBeCloseTo(0.94 * 1.15, 12)
-    expect(spinEffect(0.3, POWER_MAX * 2)).toBeCloseTo(0.94 * 1.15, 12) // clamped
+    // power factor: soft 0.85, half 1.00, full 1.15; safe-zone curve at 0.30 = 0.85 + 0.15·(0.30/0.36) = 0.975
+    const at30 = 0.85 + (0.15 * 0.3) / 0.36
+    expect(spinEffect(0.3, 0)).toBeCloseTo(at30 * 0.85, 12)
+    expect(spinEffect(0.3, POWER_MAX)).toBeCloseTo(at30 * 1.15, 12)
+    expect(spinEffect(0.3, POWER_MAX * 2)).toBeCloseTo(at30 * 1.15, 12) // clamped
     // the whole multiplier is clamped to [0.7, 1.45] (and the formula stays inside anyway)
     expect(spinEffect(10, POWER_MAX)).toBeCloseTo(1.25 * 1.15, 12)
     expect(spinEffect(0, 0)).toBeCloseTo(0.85 * 0.85, 12)
@@ -33,7 +34,7 @@ describe('spinEffect: tip offset and power multiplier', () => {
     expect(spinEffect(Number.NaN, Number.NaN)).toBeCloseTo(0.7225, 12)
     expect(spinEffect(-5, -5)).toBeCloseTo(0.7225, 12)
     // a non-finite power counts as no power (centre factor 0.85), like miscueChance
-    expect(spinEffect(0.5, Number.POSITIVE_INFINITY)).toBeCloseTo(0.85, 12)
+    expect(spinEffect(0.5, Number.POSITIVE_INFINITY)).toBeCloseTo((1 + 0.25 * (0.14 / 0.24)) * 0.85, 12)
   })
   it('is monotone non-decreasing in the offset and in the power', () => {
     for (const p of [0, 1, POWER_MAX / 2, POWER_MAX]) {
@@ -55,8 +56,8 @@ describe('spinEffect: tip offset and power multiplier', () => {
   })
   it('centre < safe edge < outer risk band at any power', () => {
     for (const p of [0, POWER_MAX / 2, POWER_MAX]) {
-      expect(spinEffect(0, p)).toBeLessThan(spinEffect(0.5, p))
-      expect(spinEffect(0.5, p)).toBeLessThan(spinEffect(0.6, p))
+      expect(spinEffect(0, p)).toBeLessThan(spinEffect(0.36, p))
+      expect(spinEffect(0.36, p)).toBeLessThan(spinEffect(0.6, p))
     }
   })
 })
@@ -91,7 +92,7 @@ describe('spinEffect in the stroke (strikeCue)', () => {
     const w = lone()
     strikeCue(w, shot({ power: 4, a: 0.3, b: 0.2, miscue: false }))
     const v = w.balls[0]!.v
-    const dir = cueLaunchDir({ x: 1, y: 0 }, 0.3)
+    const dir = cueLaunchDir({ x: 1, y: 0 }, 0.3, 4)
     const len = Math.sqrt(v.x * v.x + v.y * v.y)
     expect(v.x / len).toBeCloseTo(dir.x, 12)
     expect(v.y / len).toBeCloseTo(dir.y, 12)
@@ -99,13 +100,14 @@ describe('spinEffect in the stroke (strikeCue)', () => {
     strikeCue(wm, shot({ power: 4, b: 0.6, miscue: true }))
     expect(wm.balls[0]!.w).toEqual({ x: 0, y: 0, z: 0 })
   })
-  it('miscueChance is untouched by P6 (same knots and power factor)', () => {
-    expect(miscueChance(0.5, POWER_MAX)).toBe(0)
-    expect(miscueChance(0.52, POWER_MAX)).toBeCloseTo(0.02, 12)
-    expect(miscueChance(0.54, POWER_MAX)).toBeCloseTo(0.08, 12)
-    expect(miscueChance(0.57, POWER_MAX)).toBeCloseTo(0.25, 12)
+  it('miscueChance uses the P6b curve (safe circle 0.36, 40 % power factor)', () => {
+    expect(miscueChance(0.36, POWER_MAX)).toBe(0)
+    expect(miscueChance(0.4, POWER_MAX)).toBeCloseTo(0.01, 12)
+    expect(miscueChance(0.45, POWER_MAX)).toBeCloseTo(0.05, 12)
+    expect(miscueChance(0.5, POWER_MAX)).toBeCloseTo(0.14, 12)
+    expect(miscueChance(0.55, POWER_MAX)).toBeCloseTo(0.32, 12)
     expect(miscueChance(0.6, POWER_MAX)).toBeCloseTo(0.6, 12)
-    expect(miscueChance(0.57, 0)).toBeCloseTo(0.125, 12)
+    expect(miscueChance(0.55, 0)).toBeCloseTo(0.16, 12)
   })
 })
 
@@ -121,11 +123,11 @@ describe('cueLaunchDir: the one squirt source for strikeCue and the aim guide', 
     expect(() => cueLaunchDir({ x: 0, y: 0 }, 0.3)).not.toThrow()
     expect(cueLaunchDir({ x: 0, y: 0 }, 0.3)).toEqual({ x: 0, y: 0 })
   })
-  it('turns away from the hit side by CUE.squirt·a (a clamped to ±0.6), mirrored for ±a, and strikeCue uses exactly it', () => {
+  it('turns away from the hit side by CUE.squirt·a·powerFactor (a clamped to ±0.6), mirrored for ±a, and strikeCue uses exactly it', () => {
     const d = { x: 1, y: 0 }
     const left = cueLaunchDir(d, 0.5)
     const right = cueLaunchDir(d, -0.5)
-    const ang = CUE.squirt * 0.5
+    const ang = CUE.squirt * 0.5 // default power = POWER_MAX → power factor 1
     const nl = Math.sqrt(1 + ang * ang)
     expect(left.y).toBeCloseTo(ang / nl, 12) // rgt = (dy, −dx) = (0, −1): sy = 0 − squirt·a·(−1) = +squirt·a, then normalised
     expect(left.x).toBeCloseTo(1 / nl, 12)
@@ -138,9 +140,25 @@ describe('cueLaunchDir: the one squirt source for strikeCue and the aim guide', 
       strikeCue(w, shot({ power: 5, a, b: 0.3, miscue: false }))
       const v = w.balls[0]!.v
       const got = norm(v.x, v.y)
-      const want = cueLaunchDir({ x: 1, y: 0 }, a)
+      const want = cueLaunchDir({ x: 1, y: 0 }, a, 5)
       expect(got.x).toBeCloseTo(want.x, 12)
       expect(got.y).toBeCloseTo(want.y, 12)
     }
+  })
+  it('squirt grows with power: 0.25× at zero power, 0.58× at 45 %, 1× at full power (soft strokes deflect far less)', () => {
+    const d = { x: 1, y: 0 }
+    expect(squirtPower(0)).toBeCloseTo(0.25, 12)
+    expect(squirtPower(POWER_MAX)).toBeCloseTo(1, 12)
+    expect(squirtPower(0.45 * POWER_MAX)).toBeCloseTo(0.25 + 0.75 * 0.45, 12)
+    expect(squirtPower(2 * POWER_MAX)).toBeCloseTo(1, 12) // clamped
+    expect(squirtPower(-5)).toBeCloseTo(0.25, 12)
+    const off = (p: number) => Math.abs(cueLaunchDir(d, 0.5, p).y)
+    expect(off(1.5)).toBeLessThan(off(4))
+    expect(off(4)).toBeLessThan(off(6))
+    expect(off(6)).toBeLessThanOrEqual(off(POWER_MAX))
+    const k15 = CUE.squirt * 0.5 * (0.25 + (0.75 * 1.5) / POWER_MAX)
+    expect(off(1.5)).toBeCloseTo(k15 / Math.sqrt(1 + k15 * k15), 12)
+    // a = 0 never deflects, at any power
+    expect(cueLaunchDir(d, 0, 1.5)).toEqual(d)
   })
 })

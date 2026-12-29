@@ -79,9 +79,9 @@ describe('power curve', () => {
 })
 
 describe('spin disc', () => {
-  it('clamps a point outside the disc (radius 0.6) onto its rim, keeps points inside; the safe zone is 0.50', () => {
+  it('clamps a point outside the disc (radius 0.6) onto its rim, keeps points inside; the safe zone is 0.36', () => {
     expect(SPIN_MAX).toBe(0.6)
-    expect(SPIN_SAFE_MAX).toBe(0.50)
+    expect(SPIN_SAFE_MAX).toBe(0.36)
     const c = clampSpin(1, 1)
     expect(Math.hypot(c.a, c.b)).toBeCloseTo(0.6, 12)
     expect(c.a).toBeCloseTo(c.b, 12)
