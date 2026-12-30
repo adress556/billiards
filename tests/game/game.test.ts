@@ -553,8 +553,9 @@ describe('Fix-Welle Schritt 3: Helfer', () => {
 })
 
 describe('Regelvariante 8-Ball (Kneipe)', () => {
-  // the break pots a stripe legally: P6c physics + 180 % break boost (full pull 7.2 → 12.96 m/s), re-searched on
-  // seed 1: straight from the kitchen line at the centre, ball 12 drops (the P6b spot potted a different ball)
+  // the break pots stripes legally: P6d physics + 200 % break boost (full pull 7.2 → 14.4 m/s), re-searched on
+  // seed 1: straight from the kitchen line at the centre, balls 12 and 11 drop (P6c 180 %: only 12; the P6b spot
+  // potted a different ball)
   const brk = (g: Game) => {
     const L = g.world.table.length
     return play(g, { shot: { dir: { x: 1, y: 0 }, power: 7.2, a: 0, b: 0, elev: 0.087 }, place: { x: -L / 4 - 0.05, y: 0 } })
@@ -581,7 +582,7 @@ describe('Regelvariante 8-Ball (Kneipe)', () => {
     if (!rp.ok) throw new Error(rp.reason)
     expect(rp.verdict.notes).toContain('groupAssigned')
     expect(p.rules).toMatchObject({ phase: 'groups', groups: ['stripes', 'solids'], turn: 0, variant: 'pub' })
-    expect(rw.events.filter((e) => e.type === 'pocket').map((e) => e.a)).toEqual([12])
+    expect(rw.events.filter((e) => e.type === 'pocket').map((e) => e.a)).toEqual([12, 11])
     expect(hashWorld(p.world)).toBe(hashWorld(w.world))
   })
 })

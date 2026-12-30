@@ -1,4 +1,5 @@
 import type { World } from '../../../shared/game/index.ts'
+import type { Table } from '../../../shared/sim/types.ts'
 import type { SimEvent } from '../../../shared/sim/simulate.ts'
 import type { Playback, Snapshot } from '../playback.ts'
 
@@ -70,6 +71,16 @@ export const SLOW = { rate: 0.35, before: 0.6, after: 0.3, ease: 0.15 }
 export const SLOW_EXTRA_CAP = 2.2
 /** The clock eases back to 1× only once every ball is under this speed (m/s) or at rest. */
 export const CALM_SPEED = 0.05
+/** Tail speed-up (P6d): while every ball stays under this speed (m/s) and none hangs at a pocket lip, the playback
+ * clock runs `TAIL_FAST_RATE` times faster (only the clock: physics, events and the end position are untouched). */
+export const TAIL_FAST_SPEED = 1.4
+export const TAIL_FAST_RATE = 3
+/** Real seconds over which the clock eases into / out of a tail speed-up interval. */
+const TAIL_EASE = 0.1
+/** A moving ball slower than LIP_SPEED (the game's "hung on the lip" speed, m/s) within this many ball radii of a
+ * pocket's capture circle is hanging: the tail stays at 1× while it does. Balls already at rest there do not count. */
+const POCKET_CLEAR = 2
+const TAIL_POCKET_SPEED = 0.02
 /** Longest real step per frame (a frame after the tab was in the background must not skip the moment). */
 const MAX_DT = 0.1
 /** Snapshot pairs closer than this (s) are not used for a speed (an event time a rounding error off a kept time). */
@@ -102,6 +113,43 @@ export function calmTime(snaps: readonly Snapshot[], from: number): number {
     }
   }
   return calm
+}
+
+/** A playback interval [from, to] (s) in which the quiet tail may run faster. */
+export type FastInterval = { from: number; to: number }
+
+/**
+ * The playback intervals in which the tail may run faster (`TAIL_FAST_RATE`): every ball stays under `maxSpeed` m/s
+ * and no slow ball is hanging at a pocket lip (`LIP_SPEED` near a capture circle; a ball already at rest there does
+ * not count). Adjacent quiet steps are merged; null when the stroke never gets that quiet.
+ */
+export function tailFastIntervals(playback: Playback, table: Table, maxSpeed = TAIL_FAST_SPEED): FastInterval[] | null {
+  const snaps = playback.snapshots
+  if (snaps.length < 2) return null
+  const R = table.R
+  const nearPocket = (b: Snapshot['balls'][number]): boolean =>
+    !b.potted && !b.out && table.pockets.some((p) => Math.hypot(b.x - p.c.x, b.y - p.c.y) <= p.r + POCKET_CLEAR * R)
+  const out: FastInterval[] = []
+  for (let k = 1; k < snaps.length; k++) {
+    const prev = snaps[k - 1]!
+    const cur = snaps[k]!
+    const dt = cur.t - prev.t
+    if (dt < MIN_GAP) continue // an event snapshot at (nearly) the same time adds no speed information
+    let quiet = true
+    for (let j = 0; j < cur.balls.length && quiet; j++) {
+      const p = prev.balls[j]!
+      const q = cur.balls[j]!
+      if (p.potted || q.potted) continue
+      const sp = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) / dt
+      if (sp >= maxSpeed) quiet = false
+      else if (sp >= TAIL_POCKET_SPEED && sp < LIP_SPEED && (nearPocket(q) || nearPocket(p))) quiet = false
+    }
+    if (!quiet) continue
+    const last = out[out.length - 1]
+    if (last && last.to >= prev.t - 1e-9) last.to = cur.t
+    else out.push({ from: prev.t, to: cur.t })
+  }
+  return out.length ? out : null
 }
 
 /** Extra real time (s) of one ease between 1× and the slow rate (midpoint rule, fine enough for a plan). */
@@ -149,12 +197,45 @@ export function slowMoment(m: Moment | null, reduced: boolean): number | null {
   return m && !reduced ? m.t : null
 }
 
-/** Moves a playback's time on by real time, slowing down round the close moment (none with reduced motion). */
+/** Moves a playback's time on by real time, slowing down round the close moment (none with reduced motion) and
+ * speeding up the quiet tail (`fast`, see `tailFastIntervals`). */
 export class PlayClock {
   readonly moment: SlowWindow | number | null
-  /** `moment` = the stroke's slow window (or a moment's time for the fixed window round it), null: none. */
-  constructor(moment: SlowWindow | number | null, reduced: boolean) {
+  private readonly fast: FastInterval[] | null
+  /**
+   * `moment` = the stroke's slow window (or a moment's time for the fixed window round it), null: none.
+   * `fast` = playback intervals in which the quiet tail runs `TAIL_FAST_RATE`× faster (null: 1×).
+   */
+  constructor(moment: SlowWindow | number | null, reduced: boolean, fast: FastInterval[] | null = null) {
     this.moment = reduced ? null : moment
+    this.fast = fast && fast.length ? fast : null
+  }
+
+  /** 0…1: how far into a quiet tail interval `t` lies (eased at both ends). */
+  private fastK(t: number): number {
+    const iv = this.fast
+    if (!iv) return 0
+    for (let i = 0; i < iv.length; i++) {
+      const r = iv[i]!
+      if (t < r.from) return 0
+      if (t <= r.to) {
+        const kIn = (t - r.from) / TAIL_EASE
+        const kOut = (r.to - t) / TAIL_EASE
+        return smooth(Math.min(1, Math.max(0, Math.min(kIn, kOut))))
+      }
+    }
+    return 0
+  }
+
+  /**
+   * The playback rate at `t`: the slow window's rate while it is slowing down (the recorded replay's slow motion
+   * always wins), else the tail speed-up.
+   */
+  private rate(t: number): number {
+    const r = slowRate(t, this.moment)
+    if (r < 1) return r
+    const k = this.fastK(t)
+    return k > 0 ? r * (1 + (TAIL_FAST_RATE - 1) * k) : r
   }
 
   /** The playback time after `dt` real seconds from `t` (`dt` capped at 0.1 s). */
@@ -163,7 +244,7 @@ export class PlayClock {
     // the rate changes within a frame near the window's edges: four sub-steps follow it closely enough
     const n = 4
     h /= n
-    for (let i = 0; i < n; i++) t += h * slowRate(t, this.moment)
+    for (let i = 0; i < n; i++) t += h * this.rate(t)
     return t
   }
 
@@ -187,8 +268,9 @@ export class Replay {
   constructor(
     readonly playback: Playback,
     moment: SlowWindow | number | null,
+    fast: FastInterval[] | null = null,
   ) {
-    this.clock = new PlayClock(moment, false)
+    this.clock = new PlayClock(moment, false, fast)
   }
 
   get done(): boolean {

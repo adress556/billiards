@@ -41,12 +41,12 @@ describe('cushion', () => {
   })
 
   it('senkrechter Aufprall, rollende Kugel 1 m/s', () => {
-    // P6b cushion calibration: e = 0.90 (was Mathavan's 0.98), friction 0.15; the rolling ball comes off with
-    // ≈ 0.87 m/s (was 0.955), the snooker cushion (sin θ 0.4) with ≈ 0.836 (was 0.92), see the next test
+    // P6d cushion calibration: e = 0.94 (P6b: 0.90, Mathavan: 0.98), friction 0.14 (P6b: 0.15); the rolling ball
+    // comes off with ≈ 0.914 m/s (P6b: 0.870, was 0.955), the snooker cushion (sin θ 0.4) with ≈ 0.882 (P6b: 0.836), see next test
     const b = hit(0, -1, rolling(0, -1))
-    expect(b.v.y).toBeCloseTo(0.8695, 3)
-    expect(b.v.y).toBeGreaterThanOrEqual(0.86)
-    expect(b.v.y).toBeLessThanOrEqual(0.88)
+    expect(b.v.y).toBeCloseTo(0.9141, 3)
+    expect(b.v.y).toBeGreaterThanOrEqual(0.90)
+    expect(b.v.y).toBeLessThanOrEqual(0.93)
   })
 
   it('Kugel ohne Drall unter 45°', () => {
@@ -57,7 +57,7 @@ describe('cushion', () => {
     expect(a).toBeLessThan(45)
   })
 
-  it('Snooker: höhere Bande (sin θ 2/5), rollend senkrecht 1 m/s → ~0.84 zurück', () => {
+  it('Snooker: höhere Bande (sin θ 2/5), rollend senkrecht 1 m/s → ~0.88 zurück', () => {
     const s = makeTable('snooker')
     expect(s.physics.noseH / s.R - 1).toBeCloseTo(0.4, 12)
     const sy = s.width / 2
@@ -65,9 +65,9 @@ describe('cushion', () => {
     const b = mk(1.0, -sy + s.R - 0.0005, 0, -1, { x: 1 / s.R, y: 0, z: 0 })
     const c = cushionContact(b, seg, s.R)!
     bounceCushion(b, c.n, c.depth, s.R, s.m, s.physics)
-    expect(b.v.y).toBeCloseTo(0.8361, 3)
-    expect(b.v.y).toBeGreaterThan(0.82)
-    expect(b.v.y).toBeLessThan(0.86)
+    expect(b.v.y).toBeCloseTo(0.8821, 3)
+    expect(b.v.y).toBeGreaterThan(0.86)
+    expect(b.v.y).toBeLessThan(0.90)
   })
 
   it('Effet ändert den Winkel', () => {
@@ -234,4 +234,61 @@ describe('cushion', () => {
     bounceCushion(b2, c.n, c.depth, R, m, { ...ph, muCushion: 0.001 })
     expect(slipAt(b2)).toBeGreaterThan(1e-3)
   })
+})
+
+describe('P6d cushion spin order (running ≥ centre ≥ reverse, no energy gain)', () => {
+  const speedAfter = (kind: 'pool' | 'snooker', seg: (typeof t.cushions)[number], sp: number, theta: number, wz: number) => {
+    const tt = makeTable(kind)
+    const Rk = tt.R
+    const mK = tt.m
+    const Ik = 0.4 * mK * Rk * Rk
+    const n = seg.n
+    const tx = -n.y
+    const ty = n.x
+    const mx = (seg.a.x + seg.b.x) / 2
+    const my = (seg.a.y + seg.b.y) / 2
+    const b: Ball = {
+      id: 0,
+      p: { x: mx + n.x * (Rk - 0.0005), y: my + n.y * (Rk - 0.0005) },
+      v: { x: -n.x * sp * Math.cos(theta) + tx * sp * Math.sin(theta), y: -n.y * sp * Math.cos(theta) + ty * sp * Math.sin(theta) },
+      w: { x: 0, y: 0, z: wz },
+      z: 0,
+      vz: 0,
+      potted: false,
+    }
+    // rolling without slip in the travel direction: w = (-vy/R, vx/R, 0)
+    b.w.x = -b.v.y / Rk
+    b.w.y = b.v.x / Rk
+    const c = cushionContact(b, seg, Rk)
+    expect(c).not.toBeNull()
+    const e0 = 0.5 * mK * (b.v.x ** 2 + b.v.y ** 2) + 0.5 * Ik * (b.w.x ** 2 + b.w.y ** 2 + b.w.z ** 2)
+    bounceCushion(b, c!.n, c!.depth, Rk, mK, tt.physics)
+    const e1 = 0.5 * mK * (b.v.x ** 2 + b.v.y ** 2) + 0.5 * Ik * (b.w.x ** 2 + b.w.y ** 2 + b.w.z ** 2)
+    expect(e1).toBeLessThanOrEqual(e0 * (1 + 1e-9))
+    return Math.hypot(b.v.x, b.v.y)
+  }
+
+  for (const kind of ['pool', 'snooker'] as const) {
+    it(`${kind}: every cushion, several angles and speeds — running English never slower than centre, reverse never faster`, () => {
+      const tt = makeTable(kind)
+      const segs = tt.cushions.filter((x) => x.kind === 'cushion')
+      expect(segs.length).toBe(6)
+      for (const seg of segs) {
+        for (const sp of [0.5, 1.5, 3]) {
+          for (const degA of [30, 45, 60]) {
+            const theta = (degA * Math.PI) / 180
+            const w0 = 30 * sp
+            // with t = n rotated +90° and approach -n·cos + t·sin, positive wz is running English
+            // (nose contact moves along +t with the travel direction; see the existing Effet-Rangfolge test)
+            const run = speedAfter(kind, seg, sp, theta, w0)
+            const none = speedAfter(kind, seg, sp, theta, 0)
+            const rev = speedAfter(kind, seg, sp, theta, -w0)
+            expect(run, `${kind} run vs none seg=${JSON.stringify(seg.a)} sp=${sp} a=${degA}`).toBeGreaterThanOrEqual(none - 1e-9)
+            expect(none, `${kind} none vs rev seg=${JSON.stringify(seg.a)} sp=${sp} a=${degA}`).toBeGreaterThanOrEqual(rev - 1e-9)
+            if (degA === 45) expect(run, `${kind} run strictly faster seg=${JSON.stringify(seg.a)} sp=${sp}`).toBeGreaterThan(none)
+          }
+        }
+      }
+    })
+  }
 })

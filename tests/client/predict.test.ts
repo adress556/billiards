@@ -411,6 +411,23 @@ describe('P6c guides: length presets (default / long / veryLong / max)', () => {
     const fallback = guideLines({ x: -0.5, y: 0 }, c, X, 3, { table, b: 0, power: 0.5, preset: 'bogus' as never })
     expect(fallback).toEqual(guideLines({ x: -0.5, y: 0 }, c, X, 3, { table, b: 0, power: 0.5, preset: 'default' }))
   })
+  it('P6d: an explicit lengths.far overrides the preset for a free line (nothing hit); invalid values fall back to the preset', () => {
+    const free = (opts: Parameters<typeof guideLines>[4]) => guideLines({ x: 0, y: 0 }, null, { x: 1, y: 0 }, 3, { table, ...opts }).cuePath[1]!
+    // default preset: explicit far 0.4 m instead of the 0.25 m default line (the 4th argument 3 is the old far count, unused here)
+    expect(free({ lengths: { far: 0.4 } }).x).toBeCloseTo(0.4, 9)
+    expect(free({ preset: 'default' }).x).toBeCloseTo(Math.min(guideLengths('default', table).far, table.length / 2 - R), 9)
+    // long preset (diag × 0.25 ≈ 0.71 m) shortened to 0.2 m by lengths.far
+    expect(free({ preset: 'long' }).x).toBeGreaterThan(0.5)
+    expect(free({ preset: 'long', lengths: { far: 0.2 } }).x).toBeCloseTo(0.2, 9)
+    // max preset as well
+    expect(free({ preset: 'max', lengths: { far: 0.9 } }).x).toBeCloseTo(0.9, 9)
+    // zero / negative / NaN are ignored (preset length stays)
+    expect(free({ preset: 'long', lengths: { far: 0 } }).x).toBeCloseTo(free({ preset: 'long' }).x, 12)
+    expect(free({ preset: 'long', lengths: { far: -1 } }).x).toBeCloseTo(free({ preset: 'long' }).x, 12)
+    expect(free({ preset: 'long', lengths: { far: Number.NaN } }).x).toBeCloseTo(free({ preset: 'long' }).x, 12)
+    // and a far beyond the table is clipped to the playable cloth
+    expect(free({ preset: 'max', lengths: { far: 99 } }).x).toBeCloseTo(table.length / 2 - R, 9)
+  })
 })
 
 function distToSeg(p: Vec2, a: Vec2, b: Vec2): number {

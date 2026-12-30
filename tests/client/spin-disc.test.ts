@@ -4,16 +4,16 @@ import { describe, expect, it } from 'vitest'
 const css = readFileSync(new URL('../../client/src/style.css', import.meta.url), 'utf8')
 const spinSrc = readFileSync(new URL('../../client/src/ui/spin.ts', import.meta.url), 'utf8')
 
-describe('spin disc style (P6c): clean ivory disc, dashed safe circle, --risk-driven warning only', () => {
+describe('spin disc style (P6d): clean ivory disc, dashed 80 % safe circle, deep red warning only while adjusting', () => {
   it('has no permanent risk ring or green safe fill any more', () => {
     expect(css).not.toContain('.spin-risk')
-    expect(css).not.toContain('#spin-disc.risk {') // no class-triggered permanent orange ring
+    expect(css).not.toContain('#spin-disc.risk {') // no class-triggered permanent ring
     expect(spinSrc).not.toContain("'spin-risk'")
-    // the safe circle is a hollow dashed grey ring at 60 % of the disc, not a green gradient fill
+    // the safe circle is a hollow dashed grey ring at 80 % of the disc (SPIN_SAFE_MAX 0.48 / 0.60), not a fill
     const safe = css.match(/#spin-disc \.spin-safe \{([^}]*)\}/)
     expect(safe).not.toBeNull()
-    expect(safe![1]).toContain('width: var(--safe, 60%)')
-    expect(safe![1]).toContain('height: var(--safe, 60%)')
+    expect(safe![1]).toContain('width: var(--safe, 80%)')
+    expect(safe![1]).toContain('height: var(--safe, 80%)')
     expect(safe![1]).toContain('background: none')
     expect(safe![1]).toMatch(/border: 1\.\d+px dashed rgba\(/)
   })
@@ -36,20 +36,28 @@ describe('spin disc style (P6c): clean ivory disc, dashed safe circle, --risk-dr
     expect(css).toMatch(/#spin-disc \.spin-ring::before \{[^}]*width: 1px/)
     expect(css).toMatch(/#spin-disc \.spin-ring::after \{[^}]*height: 1px/)
   })
-  it('the warning is a layer whose opacity is --risk (0 inside the safe circle), and spin.ts drives it from spinRisk', () => {
+  it('the warning is a deep red rim + inner glow whose opacity is --risk; it is only written while adjusting', () => {
     const glow = css.match(/#spin-disc::before \{([^}]*)\}/)
     expect(glow).not.toBeNull()
     expect(glow![1]).toContain('opacity: var(--risk, 0)')
-    expect(glow![1]).toContain('rgba(196, 44, 30,')
-    // light alpha only: every warning colour stays at or below ~0.35 alpha
+    // P6d: deeper red edge (3 px ring, alpha 0.78), inner glow and outer glow — clearly stronger than P6c's 0.35
+    expect(glow![1]).toContain('inset 0 0 0 3px rgba(176, 18, 16, .78)')
+    expect(glow![1]).toContain('inset 0 0 14px 2px rgba(196, 44, 30, .62)')
+    expect(glow![1]).toContain('0 0 14px rgba(206, 52, 32, .55)')
     const alphas = [...glow![1]!.matchAll(/rgba\([^)]*,\s*([\d.]+)\)/g)].map((m) => Number(m[1] ?? 'NaN'))
-    expect(alphas.length).toBeGreaterThanOrEqual(2)
+    expect(alphas.length).toBeGreaterThanOrEqual(3)
     for (const a of alphas) {
-      expect(a).toBeGreaterThan(0.1)
-      expect(a).toBeLessThanOrEqual(0.35)
+      expect(a).toBeGreaterThan(0.5) // clearly deeper than P6c (≤ 0.35)
+      expect(a).toBeLessThanOrEqual(0.8)
     }
+    // fade out after release in 250 ms; while dragging / holding an arrow key it shows at once
+    expect(glow![1]).toContain('transition: opacity .25s ease-out')
+    expect(css).toMatch(/#spin-disc\.adjusting::before \{ transition-duration: \.08s; \}/)
+    // spin.ts drops --risk to 0 unless the disc is being adjusted (drag or arrow keys)
+    expect(spinSrc).toContain('adjusting ? riskVal : 0')
     expect(spinSrc).toContain("setProperty('--risk'")
     expect(spinSrc).toContain('spinRisk(Math.hypot(')
+    expect(spinSrc).toContain("classList.toggle('adjusting'")
     // the dot only deepens a little with the risk, no orange glow / colour swap
     expect(css).not.toContain('#ff5a1f')
     expect(css).toMatch(/#spin-disc \.spin-dot::after \{[^}]*opacity: calc\(var\(--risk, 0\) \* \.\d+\)/)

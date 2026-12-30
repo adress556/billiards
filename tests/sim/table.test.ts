@@ -26,8 +26,8 @@ describe('table', () => {
     expect(t.width).toBe(1.778)
     expect(t.R).toBe(0.02625)
     expect(t.m).toBe(0.142)
-    expect(t.physics.muRoll).toBe(0.011)
-    expect(makeTable('pool').physics.muRoll).toBe(0.014)
+    expect(t.physics.muRoll).toBe(0.0095)
+    expect(makeTable('pool').physics.muRoll).toBe(0.012)
   })
 
   it('Normalen zeigen nach innen', () => {

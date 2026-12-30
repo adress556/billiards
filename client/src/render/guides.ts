@@ -124,11 +124,39 @@ export class GuideLayer {
     this.shownTraj = trajectory
     this.level = level
     if (hasTraj) {
-      this.path.visible = false
+      // post-contact the simulated tracks are authoritative: the geometric object / after lines stay hidden, but the
+      // pre-contact aim line and the ghost ball (level line / ghost) stay on top of the cue track
       this.object.visible = false
       this.after.visible = false
-      this.foot.visible = false
-      this.rim.visible = false
+      const aim = data !== null && level !== 'off' ? data : null
+      if (aim) {
+        const R = this.R
+        this.fill(this.path, aim.lines.cuePath.flatMap((p) => [p.x, LIFT, -p.y]))
+        this.path.visible = aim.lines.cuePath.length >= 2
+        const ghost = level === 'ghost' ? aim.ghost : null
+        if (ghost) {
+          const ring = (y: (c: number, s: number) => [number, number, number]): number[] => {
+            const out: number[] = []
+            for (let i = 0; i <= RING_SEG; i++) {
+              const th = (i / RING_SEG) * Math.PI * 2
+              out.push(...y(Math.cos(th) * R, Math.sin(th) * R))
+            }
+            return out
+          }
+          this.fill(this.foot, ring((c, s2) => [ghost.x + c, LIFT, -(ghost.y + s2)]))
+          this.fill(this.rim, ring((c, s2) => [c, s2, 0]))
+          this.rim.position.set(ghost.x, R, -ghost.y)
+          this.foot.visible = true
+          this.rim.visible = true
+        } else {
+          this.foot.visible = false
+          this.rim.visible = false
+        }
+      } else {
+        this.path.visible = false
+        this.foot.visible = false
+        this.rim.visible = false
+      }
       for (const l of this.trajTracks) l.visible = false
       const ringSegs: number[] = []
       const scratchSegs: number[] = []

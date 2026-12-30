@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { computeSnapTargets, MagneticSnap, SNAP_ENTER, SNAP_EXIT } from '../../client/src/aim/snap.ts'
 import { computeTrajectory } from '../../client/src/aim/trajectory.ts'
-import { newGame } from '../../shared/game/index.ts'
+import { effectiveShot, newGame, play, rollMiscue, type Game } from '../../shared/game/index.ts'
 import { makeTable, rackPool, type World } from '../../shared/sim/index.ts'
 
 describe('computeTrajectory', () => {
@@ -87,4 +87,90 @@ describe('MagneticSnap', () => {
     expect(mag.snapped).toBe(false)
     expect(Math.atan2(freed.y, freed.x)).toBeGreaterThan(SNAP_EXIT)
   })
+})
+
+
+describe('P6d preview = real physics: computeTrajectory vs play on cut shots', () => {
+  /** An 8-ball position with only the cue ball and ball 1 (solids, on): a cut shot aiming the ghost ball by `angle`. */
+  function cutPosition(angle: number, d = 0.55): { g: Game; cue: { x: number; y: number }; dir: { x: number; y: number } } {
+    const g = newGame('8ball', 3, 0)
+    const t = g.world.table
+    const R = t.R
+    const r = g.rules as Extract<Game['rules'], { kind: '8ball' }>
+    r.phase = 'groups'
+    r.groups = ['solids', 'stripes']
+    r.turn = 0
+    r.ballInHand = 'none'
+    g.shotNo = 6
+    const obj = { x: -0.2, y: 0.12 }
+    const ghost = { x: obj.x - 2 * R, y: obj.y } // object ball heads along +x
+    const dir = { x: Math.cos(angle), y: Math.sin(angle) }
+    const cue = { x: ghost.x - dir.x * d, y: ghost.y - dir.y * d }
+    for (const b of g.world.balls) {
+      if (b.id === 0 || b.id === 1) {
+        Object.assign(b, { p: { ...(b.id === 0 ? cue : obj) }, v: { x: 0, y: 0 }, w: { x: 0, y: 0, z: 0 }, z: 0, vz: 0, potted: false })
+      } else {
+        Object.assign(b, { p: { x: 0, y: 0 }, v: { x: 0, y: 0 }, w: { x: 0, y: 0, z: 0 }, z: 0, vz: 0, potted: true })
+      }
+    }
+    return { g, cue, dir }
+  }
+
+  it('54 cut shots (cut angles × side spin × tip height × power): cue ball and first object ball end within 1 cm or in a pocket', () => {
+    let compared = 0
+    let movedCue = 0
+    let pottedCue = 0
+    const angles = [0.18, -0.28, 0.5]
+    const spins = [-0.35, 0, 0.35]
+    const heights = [-0.25, 0.25]
+    const powers = [2, 4.5, 7.2]
+    for (const angle of angles) {
+      for (const a of spins) {
+        for (const b of heights) {
+          for (const power of powers) {
+            const { g, cue, dir } = cutPosition(angle)
+            const base = { dir, power, a, b, elev: 0.087 }
+            const eff = effectiveShot(g, base)
+            // the same deterministic miscue roll as the session's preview and `fire`
+            const { miscue } = rollMiscue(g.seed, g.shotNo, g.rules.turn, eff.a, eff.b, eff.power)
+            const shot = { ...eff, miscue }
+            const preview = computeTrajectory(g.world, g.world.table, cue, shot, 50, false, g, false, null)
+            const res = play(g, { shot })
+            expect(res.ok, `angle ${angle} a ${a} b ${b} power ${power}`).toBe(true)
+            const events = res.ok ? res.events : []
+            const firstBall = events.find((e) => e.type === 'ball' && (e.a === 0 || e.b === 0))!
+            expect(firstBall, 'the cut shot must hit the object ball').toBeDefined()
+            const objId = firstBall.a === 0 ? firstBall.b! : firstBall.a
+            expect(objId).toBe(1)
+
+            const cueTrack = preview.tracks.find((tr) => tr.cue)!
+            expect(cueTrack).toBeDefined()
+            const cueAfter = g.world.balls.find((x) => x.id === 0)!
+            expect(cueTrack.potted, `cue potted flag (angle ${angle} a ${a} b ${b} power ${power})`).toBe(cueAfter.potted)
+            if (cueAfter.potted) pottedCue++
+            else {
+              const end = cueTrack.points[cueTrack.points.length - 1]!
+              const dist = Math.hypot(end.x - cueAfter.p.x, end.y - cueAfter.p.y)
+              expect(dist, `cue endpoint (angle ${angle} a ${a} b ${b} power ${power})`).toBeLessThanOrEqual(0.01)
+            }
+            if (Math.hypot(cueTrack.points[cueTrack.points.length - 1]!.x - cue.x, cueTrack.points[cueTrack.points.length - 1]!.y - cue.y) > 0.2) movedCue++
+
+            const objTrack = preview.tracks.find((tr) => tr.id === objId)!
+            expect(objTrack).toBeDefined()
+            const objAfter = g.world.balls.find((x) => x.id === objId)!
+            expect(objTrack.potted, `object ball potted flag (angle ${angle} a ${a} b ${b} power ${power})`).toBe(objAfter.potted)
+            if (!objAfter.potted) {
+              const end = objTrack.points[objTrack.points.length - 1]!
+              const dist = Math.hypot(end.x - objAfter.p.x, end.y - objAfter.p.y)
+              expect(dist, `object ball endpoint (angle ${angle} a ${a} b ${b} power ${power})`).toBeLessThanOrEqual(0.01)
+            }
+            compared++
+          }
+        }
+      }
+    }
+    expect(compared).toBe(54)
+    expect(movedCue).toBeGreaterThan(40) // the shots really travel, not just stop in place
+    expect(pottedCue).toBeGreaterThan(0) // and some scratch, exercising the potted path too
+  }, 120_000)
 })

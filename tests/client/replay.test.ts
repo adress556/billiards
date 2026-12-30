@@ -4,7 +4,7 @@ import type { SimEvent } from '../../shared/sim/simulate.ts'
 import { makeTable } from '../../shared/sim/index.ts'
 import { lastShotOf, ShotController, SyncRunner } from '../../client/src/game/controller.ts'
 import { TrainingController, SyncTrainer } from '../../client/src/game/training.ts'
-import { CALM_SPEED, calmTime, isClose, LIP_SPEED, PlayClock, Replay, SLOW, slowMoment, slowRate, slowWindow, stopTime, SLOW_EXTRA_CAP } from '../../client/src/game/replay.ts'
+import { CALM_SPEED, calmTime, isClose, LIP_SPEED, PlayClock, Replay, SLOW, slowMoment, slowRate, slowWindow, stopTime, SLOW_EXTRA_CAP, TAIL_FAST_RATE, TAIL_FAST_SPEED, tailFastIntervals } from '../../client/src/game/replay.ts'
 import { recordSnaps } from '../../client/src/playback.ts'
 import { seededStrokes } from '../helpers/strokes.ts'
 import { Playback, type Snapshot } from '../../client/src/playback.ts'
@@ -368,5 +368,71 @@ describe('Replay', () => {
     const d = c.playback!.duration
     expect(c.ended(d)).toBe(false)
     expect(c.ended(d + 1)).toBe(true)
+  })
+})
+
+
+describe('P6d quiet-tail speed-up (tailFastIntervals / PlayClock fast)', () => {
+  const one = (t: number, x: number, y = 0): Snapshot => ({ t, balls: [{ id: 0, x, y, z: 0, wx: 0, wy: 0, wz: 0, potted: false, out: false }] })
+  it('flags only intervals where every ball is under 1.4 m/s, merging adjacent quiet steps', () => {
+    expect(TAIL_FAST_SPEED).toBe(1.4)
+    expect(TAIL_FAST_RATE).toBe(3)
+    // 3 m/s → 0.5 m/s → 0.02 m/s → rest: only the pairs from t = 1 on are quiet
+    const pb = new Playback([one(0, 0), one(1, 3), one(2, 3.5), one(3, 3.52), one(4, 3.52)])
+    expect(tailFastIntervals(pb, pool)).toEqual([{ from: 1, to: 4 }])
+    // a stroke that never gets quiet has none
+    const fast = new Playback([one(0, 0), one(1, 5), one(2, 10)])
+    expect(tailFastIntervals(fast, pool)).toBeNull()
+  })
+  it('holds back the fast tail while a slow ball hangs near a pocket', () => {
+    const c = pool.pockets[0]!.c
+    // 0.1 m/s (< LIP_SPEED 0.3, ≥ 0.02) right at the pocket: not quiet
+    const hang = new Playback([one(0, c.x - 0.5, c.y), one(1, c.x - 0.5, c.y), one(2, c.x - 0.005, c.y), one(2.1, c.x + 0.005, c.y), one(3, c.x + 0.005, c.y)])
+    const iv = tailFastIntervals(hang, pool)
+    // the quiet pairs at 0.5 m/s / rest are earlier; the hanging pair (2 → 2.1) must not be in any interval
+    expect(iv?.some((r) => r.from <= 2.05 && r.to >= 2.05) ?? false).toBe(false)
+    // once the ball is at rest at the pocket (speed 0), the tail may speed up again
+    const rest = new Playback([one(0, c.x - 0.5, c.y), one(1, c.x - 0.5, c.y), one(2, c.x, c.y), one(3, c.x, c.y)])
+    expect(tailFastIntervals(rest, pool)).toEqual([{ from: 0, to: 3 }])
+  })
+  it('the clock runs faster only inside the fast intervals, never outside, and never overrides slow motion', () => {
+    const iv = [{ from: 1, to: 4 }]
+    const clock = new PlayClock(null, false, iv)
+    // outside: 1×
+    expect(clock.advance(0, 0.1)).toBeCloseTo(0.1, 12)
+    expect(clock.advance(4, 0.1)).toBeCloseTo(4.1, 12)
+    // inside: 1×–3×, so traversing [1, 4] takes clearly less than the real 3 s
+    let t = 1
+    let real = 0
+    for (let i = 0; i < 1000 && t < 4; i++) {
+      t = clock.advance(t, 0.05)
+      real += 0.05
+    }
+    expect(t).toBeGreaterThanOrEqual(4)
+    expect(real).toBeLessThan(2.2)
+    expect(real).toBeGreaterThan(0.9)
+    // a recorded replay's slow window wins: no speed-up while slowRate < 1
+    const slow = { from: 0, to: 10 }
+    const a = new PlayClock(slow, false, null).advance(1, 0.1)
+    const b = new PlayClock(slow, false, [{ from: 0, to: 10 }]).advance(1, 0.1)
+    expect(b).toBeCloseTo(a, 12)
+    expect(b - 1).toBeLessThan(0.05) // 0.35× slow motion
+  })
+  it('Replay accepts the fast tail without changing the playback data', () => {
+    const pb = new Playback([one(0, 0), one(1, 3), one(2, 3.5), one(3, 3.52), one(4, 3.52)])
+    const plain = new Replay(pb, null)
+    const quick = new Replay(pb, null, tailFastIntervals(pb, pool))
+    // the first 0.9 s is fast (3 m/s) in both: same clock rate 1× until t = 1
+    expect(quick.advance(0.1).t).toBeCloseTo(plain.advance(0.1).t, 12)
+    // after t = 1 the quick replay reaches the end in fewer frames, showing the same final picture
+    const run = (rp: Replay) => {
+      let n = 0
+      while (!rp.done && n < 100000) {
+        rp.advance(1 / 60)
+        n++
+      }
+      return n
+    }
+    expect(run(quick)).toBeLessThan(run(plain))
   })
 })

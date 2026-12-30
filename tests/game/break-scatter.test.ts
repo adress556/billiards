@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { newGame, play } from '../../shared/game/index.ts'
+import { BREAK_POWER_BOOST, newGame, play } from '../../shared/game/index.ts'
 import { POWER_MAX, type SimEvent } from '../../shared/sim/index.ts'
 
 /**
- * P6c break acceptance: the 8-ball opening stroke is boosted ×1.8 (full pull 7.2 → 12.96 m/s). Three effective
- * speeds (100 % = 7.2, 120 % = 8.64, 180 % = 12.96 m/s) are played straight down the long axis from the kitchen
- * spot on fixed seeds; a 100 % input is 7.2 / 1.8 so the game's boost lands exactly on the target speed.
+ * P6d break acceptance: the 8-ball opening stroke is boosted ×2 (full pull 7.2 → 14.4 m/s). Three effective
+ * speeds (100 % = 7.2, 120 % = 8.64, 200 % = 14.4 m/s) are played straight down the long axis from the kitchen
+ * spot on fixed seeds; a 100 % input is 7.2 / 2 so the game's boost lands exactly on the target speed.
  */
 const R = 0.028575
 const SEEDS = [1, 2, 3, 4, 5, 6]
@@ -19,7 +19,7 @@ function breakStat(seed: number, effectiveSpeed: number): Stat {
   let t = 0
   const r = play(
     g,
-    { shot: { dir: { x: 1, y: 0 }, power: effectiveSpeed / 1.8, a: 0, b: 0, elev: 0.087 }, place: { x: -table.length / 4 - 0.1, y: 0 } },
+    { shot: { dir: { x: 1, y: 0 }, power: effectiveSpeed / BREAK_POWER_BOOST, a: 0, b: 0, elev: 0.087 }, place: { x: -table.length / 4 - 0.1, y: 0 } },
     (tt) => {
       t = tt
     },
@@ -72,29 +72,35 @@ function aggregate(effectiveSpeed: number): { out: number; maxD: number; cushion
   return { out: out / n, maxD: maxD / n, cushionEvents: cushionEvents / n, cushionBalls: cushionBalls / n, potted: potted / n, t: t / n, off, bad }
 }
 
-describe('8-ball break boost (P6c): 100 % / 120 % / 180 % on fixed seeds', () => {
-  const s100 = aggregate(POWER_MAX) // 7.2 m/s effective (input 4.0 on the boosted break)
+describe('8-ball break boost (P6d): 100 % / 120 % / 200 % on fixed seeds', () => {
+  const s100 = aggregate(POWER_MAX) // 7.2 m/s effective (input 3.6 on the boosted break)
   const s120 = aggregate(POWER_MAX * 1.2) // 8.64 m/s
-  const s180 = aggregate(POWER_MAX * 1.8) // 12.96 m/s: real full pull on the break
-  it('logs the measurements and requires a clear break at 180 %', () => {
-    // fixed-seed measurements (mean over 6 seeds): 180 % opens the pack — every object ball leaves its spot by > 2R
-    expect(s180.out / 15).toBeGreaterThanOrEqual(0.8)
-    // more cushion contacts and more different balls reaching a cushion than 100 % and 120 %
-    expect(s180.cushionEvents).toBeGreaterThan(s120.cushionEvents)
-    expect(s120.cushionEvents).toBeGreaterThan(s100.cushionEvents)
-    expect(s180.cushionBalls).toBeGreaterThanOrEqual(s100.cushionBalls)
-    expect(s180.cushionBalls).toBeGreaterThanOrEqual(s120.cushionBalls)
+  const s200 = aggregate(POWER_MAX * 2) // 14.4 m/s: real full pull on the break
+  it('logs the measurements and requires a clear break at 200 %', () => {
+    // fixed-seed measurements (mean over 6 seeds): 200 % opens the pack — every object ball leaves its spot by > 2R
+    expect(s200.out / 15).toBeGreaterThanOrEqual(0.8)
+    // 120 % opens the pack further than 100 % (more object balls off their spot, farther, more potted);
+    // at 200 % it has more cushion contacts and more different balls reaching a cushion than both
+    // (P6d measured, mean over 6 seeds: cushionEvents 100 % 21.0, 120 % 20.67, 200 % 35.67; potted 0.17 / 1.67 / 2.0 —
+    //  with the slower cloth the 120 % break pots more balls, so its cushion contact count is no longer above 100 %)
+    expect(s120.out).toBeGreaterThanOrEqual(s100.out)
+    expect(s120.maxD).toBeGreaterThan(s100.maxD)
+    expect(s120.potted).toBeGreaterThanOrEqual(s100.potted)
+    expect(s200.cushionEvents).toBeGreaterThan(s120.cushionEvents)
+    expect(s200.cushionEvents).toBeGreaterThan(s100.cushionEvents)
+    expect(s200.cushionBalls).toBeGreaterThanOrEqual(s100.cushionBalls)
+    expect(s200.cushionBalls).toBeGreaterThanOrEqual(s120.cushionBalls)
     // no ball leaves the table, no foul/refused stroke, no simulation timeout (all stopped well under MAX_TIME)
-    expect(s180.off).toBe(0)
+    expect(s200.off).toBe(0)
     expect(s100.off).toBe(0)
     expect(s120.off).toBe(0)
-    expect(s180.bad).toBe(0)
-    expect(s180.t).toBeLessThan(30)
-    expect(s180.t).toBeGreaterThan(2)
-    // every ball is moved off its spot at 180 % (and at least as many as at 100 %)
-    expect(s180.out).toBeGreaterThanOrEqual(s100.out)
-    expect(s180.out).toBeGreaterThanOrEqual(15 * 0.9)
+    expect(s200.bad).toBe(0)
+    expect(s200.t).toBeLessThan(30)
+    expect(s200.t).toBeGreaterThan(2)
+    // every ball is moved off its spot at 200 % (and at least as many as at 100 %)
+    expect(s200.out).toBeGreaterThanOrEqual(s100.out)
+    expect(s200.out).toBeGreaterThanOrEqual(15 * 0.9)
     // the pack opens further: more cushion contacts and more balls on cushions than 100 %
-    expect(s180.cushionBalls).toBeGreaterThan(s100.cushionBalls)
+    expect(s200.cushionBalls).toBeGreaterThan(s100.cushionBalls)
   })
 })

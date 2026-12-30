@@ -26,7 +26,7 @@ export function spinDotPercent(a: number, b: number, spinMax: number): { left: n
 }
 
 /**
- * Risk of a tip offset on the disc (0…1): 0 everywhere inside the safe circle (`|·| ≤ SPIN_SAFE_MAX`, 0.36),
+ * Risk of a tip offset on the disc (0…1): 0 everywhere inside the safe circle (`|·| ≤ SPIN_SAFE_MAX`, 0.48),
  * then linearly up to 1 on the rim (`spinMax`, 0.60). Drives the disc's subtle red warning (`--risk`), nothing else;
  * what actually happens on a risk stroke stays `miscueChance` / `spinEffect` in the physics. Deterministic, continuous.
  */

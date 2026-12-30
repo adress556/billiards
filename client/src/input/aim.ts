@@ -24,6 +24,12 @@ export const POWER_EXP = 1.05
 export const DEFAULT_ELEV = 0.087
 /** A pull pushed back under this (or never longer) when released is no stroke. */
 export const CANCEL_PULL = 0.01
+/**
+ * P6d short break pull: on an 8-ball break (the frame's first stroke, people only) the pull gain is ×1.65, so the
+ * full 100 % pull (200 % shown: 7.2 × 2.0 = 14.4 m/s) is reached after about 60 % of the finger / mouse / stick travel.
+ * Applied once to every pull source (pointer, touch, keys, pad); normal strokes and snooker keep 1.
+ */
+export const BREAK_PULL_GAIN = 1.65
 /** Fine aim turns by this fraction of the normal rotation. */
 export const FINE = 0.1
 /** The controller's power (its pull, set by stick): every turn starts unarmed at 0 % (no accidental A/✕ shots). */
@@ -39,8 +45,8 @@ export const PAD_STEP = 0.01
  * From 0 % (unarmed), any positive input arms the cue at least at PAD_PULL_MIN (3 %); pushing below PAD_PULL_MIN
  * disarms cleanly back to 0 %.
  */
-export function padPullNext(pull: number, rate: number, steps: number, fine: boolean, dt: number): number {
-  const k = fine ? FINE : 1
+export function padPullNext(pull: number, rate: number, steps: number, fine: boolean, dt: number, gain = 1): number {
+  const k = (fine ? FINE : 1) * (Number.isFinite(gain) && gain > 0 ? gain : 1)
   const delta = rate * (PULL_MAX / PAD_POWER_TIME) * dt * k + steps * PAD_STEP * PULL_MAX * k
   if (pull < PAD_PULL_MIN) {
     if (delta <= 0) return 0
@@ -56,7 +62,7 @@ export function padPercent(pull: number): number {
 }
 /**
  * The power percent shown in the HUD for a stroke: the *effective* cue tip speed over POWER_MAX. A normal stroke
- * tops out at 100 % (power(pull) / POWER_MAX); the 8-ball break first stroke is boosted ×1.8 and shows up to 180 %.
+ * tops out at 100 % (power(pull) / POWER_MAX); the 8-ball break first stroke is boosted ×2.0 and shows up to 200 %.
  * Display only: the pull gesture and `power(pull)` are untouched.
  */
 export function displayPowerPercent(effective: number): number {

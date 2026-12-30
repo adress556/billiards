@@ -130,3 +130,35 @@ describe('cloth', () => {
     expect(Math.abs(neg * DT - 30 / decay)).toBeLessThan(0.002)
   })
 })
+
+describe('P6d roll distance at 4 m/s (pure roll, path length until rest)', () => {
+  for (const kind of ['pool', 'snooker'] as const) {
+    it(`${kind}: 4 m/s pure roll runs ≈ v²/(2·muRoll·g)`, () => {
+      const tt = makeTable(kind)
+      const phk = tt.physics
+      const Rk = tt.R
+      const b: Ball = { id: 0, p: { x: 0, y: 0 }, v: { x: 4, y: 0 }, w: { x: 0, y: 4 / Rk, z: 0 }, z: 0, vz: 0, potted: false }
+      let d = 0
+      let px = b.p.x
+      let py = b.p.y
+      let n = 0
+      while (!isAtRest(b, Rk) && n < 500000) {
+        clothStep(b, Rk, phk, DT)
+        d += Math.hypot(b.p.x - px, b.p.y - py)
+        px = b.p.x
+        py = b.p.y
+        n++
+      }
+      const expected = 16 / (2 * phk.muRoll * phk.g)
+      expect(Math.abs(d - expected) / expected).toBeLessThan(0.005)
+      // pinned P6d values: pool ≈ 67.96 m, snooker ≈ 85.84 m (P6b/P6c: pool 58.25 m, snooker 74.14 m)
+      if (kind === 'pool') {
+        expect(d).toBeGreaterThan(67.5)
+        expect(d).toBeLessThan(68.4)
+      } else {
+        expect(d).toBeGreaterThan(85.3)
+        expect(d).toBeLessThan(86.4)
+      }
+    })
+  }
+})

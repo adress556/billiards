@@ -322,11 +322,13 @@ describe('placements', () => {
 })
 
 describe('levels', () => {
-  it('tuned values (P6b: beginner 0.015 rad … pro 0.0014 rad, safeties at every level, ease gate)', () => {
-    expect(LEVELS[0]).toEqual({ angleSigma: 0.015, powerSigma: 0.12, spinSigma: 0.1, budget: { '8ball': 40, snooker: 15 }, samples: 1, position: 0.15, safety: true, lookahead: false, minPotEase: 0.35 })
-    expect(LEVELS[1]).toEqual({ angleSigma: 0.0072, powerSigma: 0.07, spinSigma: 0.05, budget: { '8ball': 85, snooker: 32 }, samples: 2, position: 0.35, safety: true, lookahead: false, minPotEase: 0.22 })
-    expect(LEVELS[2]).toEqual({ angleSigma: 0.0032, powerSigma: 0.035, spinSigma: 0.016, budget: { '8ball': 140, snooker: 48 }, samples: 3, position: 0.65, safety: true, lookahead: false, minPotEase: 0.08 })
-    expect(LEVELS[3]).toEqual({ angleSigma: 0.0014, powerSigma: 0.018, spinSigma: 0.008, budget: { '8ball': 190, snooker: 64 }, samples: 4, position: 1, safety: true, lookahead: true, minPotEase: 0 })
+  it('tuned values (P6d retune of the P6b table: softer cloth and livelier cushions moved every seeded outcome; safeties at every level, ease gate unchanged)', () => {
+    // P6b was 0.015 / 0.0072 / 0.0032 / 0.0014 rad; P6d re-measured the balance and strength tests and moved the
+    // execution noise of levels 0-2 and the pro direction noise (see p6d-report.md).
+    expect(LEVELS[0]).toEqual({ angleSigma: 0.012, powerSigma: 0.09, spinSigma: 0.08, budget: { '8ball': 40, snooker: 16 }, samples: 1, position: 0.25, safety: true, lookahead: false, minPotEase: 0.35 })
+    expect(LEVELS[1]).toEqual({ angleSigma: 0.006, powerSigma: 0.06, spinSigma: 0.05, budget: { '8ball': 85, snooker: 32 }, samples: 2, position: 0.35, safety: true, lookahead: false, minPotEase: 0.22 })
+    expect(LEVELS[2]).toEqual({ angleSigma: 0.0032, powerSigma: 0.04, spinSigma: 0.016, budget: { '8ball': 140, snooker: 48 }, samples: 3, position: 0.65, safety: true, lookahead: false, minPotEase: 0.08 })
+    expect(LEVELS[3]).toEqual({ angleSigma: 0.0011, powerSigma: 0.018, spinSigma: 0.008, budget: { '8ball': 190, snooker: 64 }, samples: 4, position: 1, safety: true, lookahead: true, minPotEase: 0 })
     // every level plays safeties and tries to leave a ball (positive position weight)
     for (const lv of [0, 1, 2, 3] as const) {
       expect(LEVELS[lv].safety).toBe(true)

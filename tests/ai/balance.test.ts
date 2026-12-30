@@ -38,12 +38,13 @@ function potRates(): number[] {
 }
 
 describe('Balance: pot set (80 seeded positions, first stroke)', () => {
-  // P6b retune (LEVELS angleSigma 0.015 / 0.0072 / 0.0032 / 0.0014, powerSigma 0.12 / 0.07 / 0.035 / 0.018, spinSigma
-  // 0.10 / 0.05 / 0.016 / 0.008, budget 40 / 85 / 140 / 190, samples 1–4, ease gate 0.35 / 0.22 / 0.08 / 0, safety on
-  // at every level): measured on the 80 fixed seeds 17 / 22 / 53 / 69 = 0.2125 / 0.275 / 0.6625 / 0.8625. The wider
-  // step level 1 → 2 is the difficulty gate: from level 2 the hard balls (ease < 0.22) are attempted at all; the
-  // per-group tests (`tests/ai/strength.test.ts`) show easy / medium / hard separately. The thresholds are unchanged
-  // from P6 (ordered, upper gaps ≥ 0.02, level 3 ≥ 0.85, level 0 ≤ 0.65).
+  // P6b retune measured on the 80 fixed seeds 17 / 22 / 53 / 69 = 0.2125 / 0.275 / 0.6625 / 0.8625; P6d retune after
+  // the softer cloth and livelier cushions (LEVELS angleSigma 0.012 / 0.006 / 0.0032 / 0.0011, powerSigma 0.09 / 0.06 /
+  // 0.04 / 0.018, spinSigma 0.08 / 0.05 / 0.016 / 0.008, budget 8-ball 40 / 85 / 140 / 190 and snooker 16 / 32 / 48 /
+  // 64, samples 1–4, ease gate 0.35 / 0.22 / 0.08 / 0, safety on at every level): measured 19 / 25 / 53 / 70 = 0.2375 /
+  // 0.3125 / 0.6625 / 0.875. The wider step level 1 → 2 is the difficulty gate: from level 2 the hard balls
+  // (ease < 0.22) are attempted at all; the per-group tests (`tests/ai/strength.test.ts`) show easy / medium / hard
+  // separately. The thresholds are unchanged from P6 (ordered, upper gaps ≥ 0.02, level 3 ≥ 0.85, level 0 ≤ 0.65).
   it('rates are ordered (non-decreasing, upper gaps ≥ 0.02), level 3 ≥ 0.85, level 0 ≤ 0.65', () => {
     const rate = potRates()
     log(`POTSET rates ${rate.join(' ')}`)

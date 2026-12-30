@@ -1,6 +1,6 @@
 import { Vector3, type PerspectiveCamera } from 'three'
 import { cueLaunchDir, type SimEvent, type Table, type Vec2 } from '../../../shared/sim/index.ts'
-import { effectivePower, effectiveShot, gameHash, legalTargetBalls, needsCall, needsNomination, rollMiscue, type EightRules, type Game, type GameKind, type PlayInput, type PlayResult, type Player, type PotEntry } from '../../../shared/game/index.ts'
+import { effectivePower, effectiveShot, gameHash, isEightBreak, legalTargetBalls, needsCall, needsNomination, rollMiscue, type EightRules, type Game, type GameKind, type PlayInput, type PlayResult, type Player, type PotEntry } from '../../../shared/game/index.ts'
 import type { AiLevel } from '../../../shared/ai/index.ts'
 import { AiTurn, MIN_THINK, type AiAction, type AiThinker } from '../game/ai-turn.ts'
 import { guideLines, shotContact, type Contact, type GuideLenSetting } from '../aim/predict.ts'
@@ -13,7 +13,7 @@ import { freeSpot, placeOk, pocketOrder, type Zone } from '../game/placement.ts'
 import { confirmEnabled, placeRelease } from '../game/place-confirm.ts'
 import { TrainingController, type TrainRunner } from '../game/training.ts'
 import { returnOrder } from '../game/return-order.ts'
-import { Aim, aimToShot, CANCEL_PULL, COMPUTER, defaultAim, displayPowerPercent, ELEV_MAX, padPullNext, PlayerAims, minElevation, POWER_MAX, power, PULL_MAX, PullGesture, REST_GAP, SPIN_MAX, tapGuard } from '../input/aim.ts'
+import { Aim, aimToShot, BREAK_PULL_GAIN, CANCEL_PULL, COMPUTER, defaultAim, displayPowerPercent, ELEV_MAX, padPullNext, PlayerAims, minElevation, POWER_MAX, power, PULL_MAX, PullGesture, REST_GAP, SPIN_MAX, tapGuard } from '../input/aim.ts'
 import { pullAxisFor } from '../input/pull-axis.ts'
 import { pollGamepads } from '../input/gamepad.ts'
 import { mergeIntents, type Intents } from '../input/intents.ts'
@@ -101,6 +101,8 @@ export interface SessionDeps {
   noSeed?: boolean
   /** Debug only (`&replaypreview=1`): the ball-in-hand preview also shows during a replay (the e2e check's broken variant). */
   replayPreview?: boolean
+  /** Debug only (`&oldguide=1`): the old guide rule (only while aiming: gone as soon as a pull is drawn or the stroke starts; the e2e counter). */
+  oldGuide?: boolean
   /**
    * The computer plays `player` at `level` (match only); its search runs in `runner` (a worker of its own). Online the
    * same turn machinery shows the opponent: `remote`, `runner` = the room's move source (no R9, no minimum think).
@@ -259,6 +261,8 @@ export function createSession(d: SessionDeps) {
   /** The running stroke's camera hold is still to start (when its last ball rests). */
   let holdArmed = false
   const reduced = () => d.reducedMotion?.() ?? false
+  /** Pull sensitivity now: ×1.65 on an 8-ball break's first stroke (short pull to 100 % / 200 %), else 1. */
+  const pullGain = (): number => (isEightBreak(shots.game) ? BREAK_PULL_GAIN : 1)
   /** The computer's turn (match with a computer player only). */
   const aiTurn = interactive && !training && d.ai
     ? new AiTurn({ player: d.ai.player, level: d.ai.level, runner: d.ai.runner, minThink: d.ai.remote ? 0 : MIN_THINK, remote: d.ai.remote ?? false })
@@ -271,7 +275,10 @@ export function createSession(d: SessionDeps) {
   const locked = (): boolean => d.aiLock !== false && aiOn()
 
   let guide: GuideData | null = null
-  let trajCache: { key: string; data: TrajectoryData } | null = null
+  let trajCache: { key: string; world: unknown; data: TrajectoryData } | null = null
+  /** Measured cost (ms) of one preview simulation and when it last ran (P6d throttle: see `trajectory`). */
+  let trajCost = 0
+  let trajAt = -Infinity
   const magnet = new MagneticSnap()
   let snapCache: { key: string; targets: SnapTarget[]; hazards: HazardZone[] } | null = null
   const PREVIEW_PULL = 0.45 * PULL_MAX
@@ -310,12 +317,24 @@ export function createSession(d: SessionDeps) {
     const pull = previewPull()
     const snapped = magnet.snapped
     const call = activeCall()
-    const liveTable = shots.game.world.table
-    const key = `${shots.game.seed}:${shots.game.shotNo}:${liveTable.defects ? 1 : 0}:${call ?? 'n'}:${p.x.toFixed(4)}:${p.y.toFixed(4)}:${s.dir.x.toFixed(4)}:${s.dir.y.toFixed(4)}:${s.a.toFixed(4)}:${s.b.toFixed(4)}:${s.elev.toFixed(4)}:${pull.toFixed(4)}:${snapped ? 1 : 0}`
-    if (trajCache?.key === key) return trajCache.data
-    const effPower = effectivePower(shots.game, power(pull))
-    const data = computeTrajectory(shots.game.world, liveTable, p, effectiveShot(shots.game, aimToShot({ ...s, pull })), displayPowerPercent(effPower), snapped, shots.game, d.mode === 'training', call)
-    trajCache = { key, data }
+    const g = shots.game
+    const liveTable = g.world.table
+    const effPower = effectivePower(g, power(pull))
+    const shot0 = effectiveShot(g, aimToShot({ ...s, pull }))
+    // the deterministic miscue roll exactly as `fire` does it (seed, shot number, seat, offset, effective power)
+    const { miscue } = rollMiscue(g.seed, g.shotNo, g.rules.turn, shot0.a, shot0.b, effPower)
+    const key = `${g.seed}:${g.shotNo}:${liveTable.defects ? 1 : 0}:${d.mode === 'training' ? 1 : 0}:${g.rules.turn}:${phase()}:${isEightBreak(g) ? 1 : 0}:${call ?? 'n'}:${p.x.toFixed(4)}:${p.y.toFixed(4)}:${s.dir.x.toFixed(4)}:${s.dir.y.toFixed(4)}:${s.a.toFixed(4)}:${s.b.toFixed(4)}:${s.elev.toFixed(4)}:${pull.toFixed(4)}:${snapped ? 1 : 0}:${miscue ? 1 : 0}`
+    if (trajCache?.key === key && trajCache.world === g.world) return trajCache.data
+    // The single deterministic simulation costs ~10 ms on a cut but up to ~29 ms on a snooker break: while the aim is
+    // being moved continuously (drag, pull, keys) it is throttled to one run per measured-cost interval (50–220 ms)
+    // and the last preview is returned in between; the frame loop asks again, so an idle aim gets the exact picture.
+    const now = performance.now()
+    const gap = Math.min(220, Math.max(50, trajCost * 4))
+    if (trajCache && trajCache.world === g.world && now - trajAt < gap) return trajCache.data
+    const data = computeTrajectory(g.world, liveTable, p, { ...shot0, miscue }, displayPowerPercent(effPower), snapped, g, d.mode === 'training', call)
+    trajAt = now
+    trajCost = performance.now() - now
+    trajCache = { key, world: g.world, data }
     return data
   }
   function changed(): void {
@@ -554,7 +573,7 @@ export function createSession(d: SessionDeps) {
   function startReplay(): boolean {
     const l = last()
     if (!l || !canReplay()) return false
-    replay = new Replay(l.playback, reduced() ? null : l.slow)
+    replay = new Replay(l.playback, reduced() ? null : l.slow, l.fast)
     lastPos.clear()
     rig.unhold()
     snap = replay.snapshot()
@@ -578,8 +597,14 @@ export function createSession(d: SessionDeps) {
     let swallowClick = 0
     const skip = (e: Event) => {
       if (!replay) return
-      if ((e.target as HTMLElement | null)?.closest?.('#replay-btn')) return
-      if (e instanceof KeyboardEvent && (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta')) return
+      // P6d: camera operations work during a replay (camera button and its menu, key C cycling, keys + / − zooming);
+      // the replay button toggles itself; any other key / tap skips the replay
+      if ((e.target as HTMLElement | null)?.closest?.('#replay-btn, #cam-btn, #cam-menu')) return
+      if (e instanceof KeyboardEvent) {
+        if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return
+        if (/^[cC+=\-]$/.test(e.key)) return
+        if (/^(Equal|BracketRight|NumpadAdd|Minus|Slash|NumpadSubtract)$/.test(e.code)) return // all zoom keys of KeyInput
+      }
       e.preventDefault()
       e.stopImmediatePropagation()
       if (e.type === 'pointerdown') swallowClick = performance.now() + 800
@@ -865,6 +890,7 @@ export function createSession(d: SessionDeps) {
           return { a: toScreen(canvas, camera, tip), b: toScreen(canvas, camera, tip.clone().addScaledVector(toButt, 1.1)), r: 6 }
         },
         pullAxis,
+        pullGain,
         cloth: (e) => clothPoint(canvas, camera, table.R, e),
         cueSim: cuePos,
         turn(angle, fine) {
@@ -1002,8 +1028,9 @@ export function createSession(d: SessionDeps) {
       moved = true
     }
     if (moved) aimChanged()
-    // the pad's power: the stick at a rate, the D-pad in steps; an A tap strikes with it (not while another pull runs)
-    if (it.power || it.powerStep) aim.setPadPull(padPullNext(aim.padPull, it.power, it.powerStep, it.fine, dt))
+    // the pad's power: the stick at a rate, the D-pad in steps; an A tap strikes with it (not while another pull runs).
+    // On an 8-ball break the same short-pull gain applies (full 100 % / 200 % after ~60 % of the stick travel)
+    if (it.power || it.powerStep) aim.setPadPull(padPullNext(aim.padPull, it.power, it.powerStep, it.fine, dt, pullGain()))
     if (it.strike && gesture === null && !keyPulling) {
       padStrike()
       return
@@ -1013,7 +1040,7 @@ export function createSession(d: SessionDeps) {
         keyPulling = true
         pull.begin()
       }
-      pull.move(s.pull + (PULL_MAX / KEY_PULL_TIME) * fineK * dt)
+      pull.move(s.pull + (PULL_MAX / KEY_PULL_TIME) * fineK * pullGain() * dt)
     } else if (keyPulling) {
       keyPulling = false
       pull.release()
@@ -1064,6 +1091,7 @@ export function createSession(d: SessionDeps) {
     setWorn(next: boolean): void {
       shots.setWorn(next)
       trajCache = null
+      trajAt = -Infinity
       changed()
     },
     /** The game is played (false: the demo loop). */
@@ -1155,8 +1183,11 @@ export function createSession(d: SessionDeps) {
     /** Debug: the computer player, its level and whether it thinks now; null without one. */
     aiState: () => (aiTurn && !aiTurn.remote ? { thinking: aiTurn.thinking, thinkT: aiTurn.thinkTime, level: aiTurn.level, player: aiTurn.player, active: aiOn(), raise: aiRaise } : null),
     guide: (): GuideData | null => {
+      if (d.oldGuide) return canAim() ? guide : null
       if (canAim()) return guide
-      if (strike) return opponentStroke ? guide : null
+      // own forward stroke (P6d): the guide stays until the cue tip touches the ball, then goes; the computer's /
+      // online opponent's stroke keeps its old handling
+      if (strike) return opponentStroke || !strike.hit ? guide : null
       return aiOn() && cueUp() && aim.state.pull > 0 ? guide : null
     },
     /**
@@ -1400,11 +1431,12 @@ export function createSession(d: SessionDeps) {
         lastPosT = 0 // the playback clock starts again: the tv lean's speed is measured from here
         strikes++
         // the camera the player chose stays: the aim camera frames the stroke (set when its result came), tv follows
-        // the balls, top stays; it holds once the balls rest. Slow motion round the stroke's close moment (none with
-        // reduced motion). Debug &oldcam=1: the old stroke pose (cue start and first object ball, set only now)
+        // the balls, top stays; it holds once the balls rest. P6d: the live playback has no slow motion (the replay
+        // keeps it) and speeds up its quiet tail (`PlayClock.fastFrom`: only the clock, never the simulation).
+        // Debug &oldcam=1: the old stroke pose (cue start and first object ball, set only now)
         if (d.oldCam && strokeAim) rig.stroke(strokeAim.from, strokeAim.to)
         holdArmed = !d.oldCam
-        playClock = new PlayClock(shots.lastShot?.slow ?? null, reduced())
+        playClock = new PlayClock(null, reduced(), shots.lastShot?.fast ?? null)
         changed()
       }
       const pb = demoPlayback ?? shots.playback

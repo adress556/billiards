@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { gameHash, hashWorld, type World } from '../../shared/game/index.ts'
+import { gameHash, hashWorld, isEightBreak, type World } from '../../shared/game/index.ts'
 import { SyncTrainer, TrainingController, type TrainRunner } from '../../client/src/game/training.ts'
 import { handle } from '../../client/src/sim/handle.ts'
 import { unpackSnaps } from '../../client/src/sim/protocol.ts'
@@ -41,6 +41,49 @@ describe('training', () => {
       expect(hashWorld(c.game.world)).toBe(h0)
       expect(c.undo()).toBe(false)
     })
+  it('8-ball training: a fresh rack (initial, after undo to before the break, after re-rack) gets the ×2 break power; later strokes and snooker do not', async () => {
+    const seen: number[] = []
+    const c = new TrainingController('8ball', 1, {
+      train(world, input) {
+        seen.push(input.shot.power)
+        return new SyncTrainer().train(world, input)
+      },
+    })
+    const s4 = { ...shot, power: 4 }
+    expect(isEightBreak(c.game)).toBe(true)
+    await stroke(c, s4)
+    expect(seen.at(-1)).toBeCloseTo(8, 9) // boosted first stroke of the opening rack
+    expect(isEightBreak(c.game)).toBe(false)
+    await stroke(c, s4)
+    expect(seen.at(-1)).toBe(4) // second stroke: normal
+    expect(c.undo()).toBe(true) // undo second stroke: back at shot 1, still normal
+    expect(isEightBreak(c.game)).toBe(false)
+    expect(c.undo()).toBe(true) // undo the break: shot 0 again
+    expect(isEightBreak(c.game)).toBe(true)
+    await stroke(c, s4)
+    expect(seen.at(-1)).toBeCloseTo(8, 9) // striking the break again is boosted again
+    c.rerack()
+    expect(isEightBreak(c.game)).toBe(true)
+    await stroke(c, s4)
+    expect(seen.at(-1)).toBeCloseTo(8, 9) // a fresh rack starts with its own break
+    await stroke(c, s4)
+    expect(seen.at(-1)).toBe(4)
+    // snooker training never boosts, not even after a re-rack
+    const snSeen: number[] = []
+    const sn = new TrainingController('snooker', 1, {
+      train(world, input) {
+        snSeen.push(input.shot.power)
+        return new SyncTrainer().train(world, input)
+      },
+    })
+    expect(isEightBreak(sn.game)).toBe(false)
+    await stroke(sn, s4)
+    expect(snSeen.at(-1)).toBe(4)
+    sn.rerack()
+    expect(isEightBreak(sn.game)).toBe(false)
+    await stroke(sn, s4)
+    expect(snSeen.at(-1)).toBe(4)
+  })
   it('several undos walk back through strokes and moves', async () => {
     const c = new TrainingController('8ball', 1, new SyncTrainer())
     const hs = [hashWorld(c.game.world)]

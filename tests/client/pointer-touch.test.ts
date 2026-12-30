@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bindPointer, TOUCH_CUE_PAD_PX, TURN_PER_PX, type PointerDeps } from '../../client/src/input/pointer.ts'
-import { FINE, PULL_MAX } from '../../client/src/input/aim.ts'
+import { BREAK_PULL_GAIN, FINE, PULL_MAX } from '../../client/src/input/aim.ts'
 import { bindZoom } from '../../client/src/input/zoom.ts'
 
 type Ev = Event & { clientX: number; clientY: number; pointerId: number; pointerType: string; button: number; altKey: boolean; shiftKey: boolean }
@@ -23,7 +23,7 @@ describe('touch: pull at the cue ball, a resting second finger for fine', () => 
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  function setup(cue: { a: { x: number; y: number }; b: { x: number; y: number }; r: number } | null = null, repickable = false) {
+  function setup(cue: { a: { x: number; y: number }; b: { x: number; y: number }; r: number } | null = null, repickable = false, pullGain?: number) {
     const canvas = new EventTarget() as unknown as HTMLCanvasElement
     const log = { pulls: [] as number[], releases: [] as (boolean | undefined)[], begins: 0, cancels: 0, turns: [] as { angle: number; fine: boolean }[], repicks: 0 }
     const d: PointerDeps = {
@@ -36,6 +36,7 @@ describe('touch: pull at the cue ball, a resting second finger for fine', () => 
       cueBall: () => ({ x: 200, y: 200, r: 10 }),
       cueOnScreen: () => cue,
       pullAxis: () => ({ back: { x: 0, y: 1 }, pxPerM: PX_PER_M }),
+      ...(pullGain === undefined ? {} : { pullGain: () => pullGain }),
       cloth: () => null,
       cueSim: () => ({ x: 0, y: 0 }),
       keysBusy: () => false,
@@ -63,6 +64,33 @@ describe('touch: pull at the cue ball, a resting second finger for fine', () => 
     expect(log.pulls.at(-1)).toBeCloseTo(pxToM(40), 9)
     expect(log.releases).toEqual([true])
     expect(log.turns).toEqual([])
+  })
+
+  it('P6d: break pull gain (1.65×) needs only about 61 % of the normal travel for a full pull — touch and mouse alike', () => {
+    expect(BREAK_PULL_GAIN).toBe(1.65)
+    // touch: at 60 % of the old full travel the pull is already 99 % (display 198 %), at 61 % it clamps at PULL_MAX
+    const br = setup(null, false, BREAK_PULL_GAIN)
+    br.down(200, 200, 1)
+    br.move(200, 200 + 0.6 * FULL_PX, 1)
+    expect(br.log.pulls.at(-1)!).toBeCloseTo(PULL_MAX * 0.6 * BREAK_PULL_GAIN, 6)
+    br.move(200, 200 + 0.61 * FULL_PX, 1)
+    expect(br.log.pulls.at(-1)!).toBe(PULL_MAX)
+    // without the gain the same travel is 60 % of the pull
+    const nm = setup()
+    nm.down(200, 200, 1)
+    nm.move(200, 200 + 0.6 * FULL_PX, 1)
+    expect(nm.log.pulls.at(-1)!).toBeCloseTo(0.6 * PULL_MAX, 9)
+    // mouse: the fixed pixel-per-metre mapping is divided by the gain as well (a mouse pull has no adaptive distance)
+    const ms = setup(null, false, BREAK_PULL_GAIN)
+    ms.down(200, 200, 1, 'mouse')
+    ms.move(200, 200 + (0.6 / BREAK_PULL_GAIN) * FULL_PX, 1, 'mouse')
+    expect(ms.log.pulls.at(-1)!).toBeCloseTo(0.6 * PULL_MAX, 6)
+    ms.move(200, 200 + FULL_PX, 1, 'mouse')
+    expect(ms.log.pulls.at(-1)!).toBe(PULL_MAX)
+    const ms0 = setup()
+    ms0.down(200, 200, 1, 'mouse')
+    ms0.move(200, 200 + 0.6 * FULL_PX, 1, 'mouse')
+    expect(ms0.log.pulls.at(-1)!).toBeCloseTo(0.6 * PULL_MAX, 9)
   })
 
   it(`touch on the cue shaft within ${TOUCH_CUE_PAD_PX} px pulls`, () => {

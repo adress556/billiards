@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { padIntents, pollGamepads, type PadLike } from '../../client/src/input/gamepad.ts'
-import { Aim, COMPUTER, displayPowerPercent, PAD_PULL_DEFAULT, PAD_PULL_MIN, PAD_POWER_TIME, PAD_STEP, padPercent, padPullNext, PlayerAims, POWER_MAX, power, PULL_MAX } from '../../client/src/input/aim.ts'
+import { Aim, BREAK_PULL_GAIN, COMPUTER, displayPowerPercent, PAD_PULL_DEFAULT, PAD_PULL_MIN, PAD_POWER_TIME, PAD_STEP, padPercent, padPullNext, PlayerAims, POWER_MAX, power, PULL_MAX } from '../../client/src/input/aim.ts'
 import { PadRouter, POWER_REPEAT_AFTER, POWER_REPEAT_EVERY, type PadContext, type PadEnv } from '../../client/src/app/pad-ui.ts'
 
 type Pad = PadLike & { id: string; index: number; connected: boolean }
@@ -66,6 +66,20 @@ describe('pad power: the right stick up/down (and RB + right stick for spin)', (
     // LB: 10x finer (FINE = 0.1)
     expect(padPullNext(0.1, 1, 0, true, 0.2) - 0.1).toBeCloseTo((PULL_MAX / 0.6) * 0.2 * 0.1, 9)
   })
+  it('P6d: break pull gain makes the stick / D-pad 1.65× faster (full pull in ~0.36 s instead of 0.6 s)', () => {
+    expect(BREAK_PULL_GAIN).toBe(1.65)
+    // normal: half pull after 0.3 s
+    expect(padPullNext(0, 1, 0, false, 0.3)).toBeCloseTo(PULL_MAX / 2, 9)
+    // break gain: the same 0.3 s is already 82.5 % of the pull; 0.6/1.65 s reaches full pull
+    expect(padPullNext(0, 1, 0, false, 0.3, BREAK_PULL_GAIN)).toBeCloseTo(PULL_MAX * 0.5 * BREAK_PULL_GAIN, 9)
+    expect(padPullNext(0, 1, 0, false, PAD_POWER_TIME / BREAK_PULL_GAIN, BREAK_PULL_GAIN)).toBe(PULL_MAX)
+    // D-pad steps are scaled by the gain as well; LB fine stays 10× finer
+    expect(padPullNext(PULL_MAX * 0.5, 0, 1, false, 0, BREAK_PULL_GAIN)).toBeCloseTo(Math.min(PULL_MAX, PULL_MAX * 0.5 + PAD_STEP * PULL_MAX * BREAK_PULL_GAIN), 9)
+    expect(padPullNext(0.1, 1, 0, true, 0.2, BREAK_PULL_GAIN) - 0.1).toBeCloseTo((PULL_MAX / PAD_POWER_TIME) * 0.2 * 0.1 * BREAK_PULL_GAIN, 9)
+    // bad gain falls back to 1
+    expect(padPullNext(0, 1, 0, false, 0.3, Number.NaN)).toBeCloseTo(PULL_MAX / 2, 9)
+    expect(padPullNext(0, 1, 0, false, 0.3, 0)).toBeCloseTo(PULL_MAX / 2, 9)
+  })
   it('a D-pad step is 1 % of the pull range (0.1 % with LB fine); the percent shown is rounded', () => {
     expect(PAD_STEP).toBe(0.01)
     expect(padPullNext(PULL_MAX * 0.5, 0, 1, false, 0)).toBeCloseTo(PULL_MAX * 0.51, 9)
@@ -76,11 +90,12 @@ describe('pad power: the right stick up/down (and RB + right stick for spin)', (
     expect(padPercent(PAD_PULL_DEFAULT)).toBe(0)
     expect(padPercent(PAD_PULL_MIN)).toBe(3)
   })
-  it('displayPowerPercent (P6c): effective power over POWER_MAX — 100 % at full pull, 180 % when the 8-ball break boost applies', () => {
+  it('displayPowerPercent (P6d): effective power over POWER_MAX — 100 % at full pull, 200 % when the 8-ball break boost applies', () => {
     expect(displayPowerPercent(0)).toBe(0)
     expect(displayPowerPercent(-1)).toBe(0)
     expect(displayPowerPercent(Number.NaN)).toBe(0)
     expect(displayPowerPercent(POWER_MAX)).toBe(100)
+    expect(displayPowerPercent(POWER_MAX * 2)).toBe(200)
     expect(displayPowerPercent(POWER_MAX * 1.8)).toBe(180)
     // monotone in the pull; the pull gesture and power(pull) are unchanged (power(0.5·PULL_MAX) still 7.2·0.5^1.05)
     let prev = -1
@@ -91,9 +106,9 @@ describe('pad power: the right stick up/down (and RB + right stick for spin)', (
     }
     expect(power(PULL_MAX)).toBeCloseTo(POWER_MAX, 12)
     expect(displayPowerPercent(power(PULL_MAX))).toBe(100)
-    expect(displayPowerPercent(power(PULL_MAX) * 1.8)).toBe(180)
+    expect(displayPowerPercent(power(PULL_MAX) * 2)).toBe(200)
     // the boosted scale stays proportional for smaller pulls (display only)
-    expect(displayPowerPercent(power(PULL_MAX / 2) * 1.8)).toBe(Math.round(1.8 * (power(PULL_MAX / 2) / POWER_MAX) * 100))
+    expect(displayPowerPercent(power(PULL_MAX / 2) * 2)).toBe(Math.round(2 * (power(PULL_MAX / 2) / POWER_MAX) * 100))
   })
 })
 

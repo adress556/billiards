@@ -45,6 +45,8 @@ export interface DebugDeps {
   cue: () => { x: number; y: number; r: number } | null
   /** The aim state with the pull axis on screen (`back`, `pxPerM`), null in the demo. */
   aim: () => unknown
+  /** The guide lines shown now (null: none) — e2e: they stay while pressing / pulling and go when the tip hits. */
+  guide: () => unknown
   /** The computer player (`{ thinking, level, player, active }`), null without one. */
   ai: () => unknown
   /** Sets up the aim (debug views): `{ place?, dir?, pull?, a?, b?, elev? }`. */
@@ -233,6 +235,7 @@ export function installDebug(d: DebugDeps): Debug {
       /** Distance from the camera to its look point (zoom checks). */
       cameraDistance: () => d.rig.focusDistance(),
       aim: d.debugAim,
+      guide: () => d.guide(),
       game: d.game,
       flow: d.flow,
       setGame: d.setGame,

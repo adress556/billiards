@@ -86,6 +86,8 @@ export interface PointerDeps {
   cueOnScreen(): { a: Px; b: Px; r: number } | null
   /** The backward cue axis on screen (unit) and pixels per metre of pull along it. */
   pullAxis(): { back: Px; pxPerM: number }
+  /** Pull sensitivity multiplier now (`BREAK_PULL_GAIN` on an 8-ball break's first stroke, else 1; default 1). */
+  pullGain?(): number
   cloth(e: { clientX: number; clientY: number }): Vec2 | null
   cueSim(): Vec2
   /** The keyboard / gamepad is drawing the cue: presses are ignored. */
@@ -253,12 +255,15 @@ export function bindPointer(d: PointerDeps, signal?: AbortSignal): { active(): b
     }
     if (grabsCue(p, isTouch)) {
       const ax = d.pullAxis()
+      const g0 = d.pullGain?.() ?? 1
+      const gain = Number.isFinite(g0) && g0 > 0 ? Math.min(4, Math.max(0.25, g0)) : 1
       // a touch drag adapts its full pull distance to the room the finger has towards the screen edge along the cue's
-      // backward axis, so even a cue pointing out of the screen can be pulled to 100 %; a mouse keeps the fixed mapping
-      let pxPerM = ax.pxPerM
+      // backward axis, so even a cue pointing out of the screen can be pulled to 100 %; a mouse keeps the fixed mapping.
+      // The break gain (P6d) shortens the travel needed for the full pull by the same factor for mouse and touch.
+      let pxPerM = ax.pxPerM / gain
       if (isTouch) {
         const full = pullFullForPointer(p, ax.back, window.innerWidth, window.innerHeight, ax.pxPerM * PULL_MAX)
-        pxPerM = full / PULL_MAX
+        pxPerM = Math.max(40, full / gain) / PULL_MAX
       }
       drag = { kind: 'pull', id: e.pointerId, from: p, last: p, pull: 0, back: ax.back, pxPerM, touch: isTouch, fine: null }
       d.beginPull(pxPerM)

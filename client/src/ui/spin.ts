@@ -5,9 +5,11 @@ import { spinDotPercent, spinFromPointer, spinRisk } from './spin-geometry.ts'
 /**
  * The spin disc and the elevation slider (bottom right). The disc is the cue ball seen from behind: a tap or a drag
  * sets the tip position (a right, b up): the disc radius is SPIN_MAX (0.6), so the rim is 0.6 and the safe circle
- * (SPIN_SAFE_MAX = 0.36, 60 % of the diameter) is drawn inside as a dark dashed ring; with focus the arrow keys move it
+ * (SPIN_SAFE_MAX = 0.48, 80 % of the diameter) is drawn inside as a dark dashed ring; with focus the arrow keys move it
  * and Enter centres it. Inside the safe circle the disc shows no warning at all; towards the rim a CSS variable
- * `--risk` (0…1, see `spinRisk`) fades in a light red rim glow only. The slider sets the cue elevation in degrees (0–71°, ELEV_MAX_DEG); it cannot go below the current
+ * `--risk` (0…1, see `spinRisk`) drives a deep red rim glow with an inner glow, but only while the disc is being
+ * adjusted (pointer drag or arrow keys): release / key-up drops `--risk` back to 0 and the glow fades out in 250 ms;
+ * aria-label / title still describe the risk zone and entering it still gives one light haptic tick. The slider sets the cue elevation in degrees (0–71°, ELEV_MAX_DEG); it cannot go below the current
  * minimum (the cue has to clear a rail or a ball), and when that minimum lifts the cue the slider shows it. The thumb
  * and the label always show the elevation the stroke uses; the wish is kept by the session and comes back when the
  * minimum falls again. The ↺ button (top left of the panel) resets the spin and the elevation. Once a controller was
@@ -115,9 +117,22 @@ export function createSpinUi(root: HTMLElement, d: SpinDeps): { update(visible: 
     d.setSpin(a, b)
   }
   let dragging: number | null = null
+  // the red warning is only shown while the disc is being adjusted (drag or arrow keys); on release the CSS transition
+  // fades it out (250 ms) because --risk drops back to 0 and the `adjusting` class is removed
+  let keyAdjust = false
+  let adjusting = false
+  const syncAdjusting = () => {
+    const on = dragging !== null || keyAdjust
+    if (on === adjusting) return
+    adjusting = on
+    disc.classList.toggle('adjusting', on)
+    last = ''
+    show()
+  }
   disc.addEventListener('pointerdown', (e) => {
     dragging = e.pointerId
     disc.setPointerCapture?.(e.pointerId)
+    syncAdjusting()
     setFrom(e)
     e.preventDefault()
   })
@@ -125,20 +140,38 @@ export function createSpinUi(root: HTMLElement, d: SpinDeps): { update(visible: 
     if (dragging === e.pointerId) setFrom(e)
   })
   const stop = (e: PointerEvent) => {
-    if (dragging === e.pointerId) dragging = null
+    if (dragging === e.pointerId) {
+      dragging = null
+      syncAdjusting()
+    }
   }
   disc.addEventListener('pointerup', stop)
   disc.addEventListener('pointercancel', stop)
-  disc.addEventListener('keydown', (e) => {
+  const endKey = (ev: Event) => {
+    const e = ev as KeyboardEvent
+    if (!keyAdjust) return
+    if (ev.type === 'blur' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      keyAdjust = false
+      syncAdjusting()
+    }
+  }
+  disc.addEventListener('keyup', endKey)
+  disc.addEventListener('blur', endKey)
+  disc.addEventListener('keydown', (ev) => {
+    const e = ev as KeyboardEvent
     const s = d.read()
     const step = e.shiftKey ? 0.01 : 0.05
     const m: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }
     const v = m[e.key]
     if (v) {
+      keyAdjust = true
+      syncAdjusting()
       d.setSpin(s.a + v[0], s.b + v[1])
       e.preventDefault()
       e.stopPropagation() // not the aim keys
     } else if (e.key === 'Enter') {
+      keyAdjust = false
+      syncAdjusting()
       d.setSpin(0, 0)
       e.preventDefault()
     }
@@ -175,14 +208,16 @@ export function createSpinUi(root: HTMLElement, d: SpinDeps): { update(visible: 
     const pw = s.power ?? null
     const riskVal = spinRisk(Math.hypot(s.a, s.b), d.spinMax)
     const risk = riskVal > 0
-    const key = `${s.a.toFixed(3)}|${s.b.toFixed(3)}|${e}|${min}|${raised}|${pw}|${riskVal.toFixed(3)}`
+    // inside the safe circle --risk is 0; in the risk band it is only shown while adjusting (drag / arrow keys)
+    const shownRisk = adjusting ? riskVal : 0
+    const key = `${s.a.toFixed(3)}|${s.b.toFixed(3)}|${e}|${min}|${raised}|${pw}|${riskVal.toFixed(3)}|${adjusting ? 1 : 0}`
     if (key === last) return
     last = key
     const at = spinDotPercent(s.a, s.b, d.spinMax)
     dot.style.left = `${at.left}%`
     dot.style.top = `${at.top}%`
     const text = spinText(s.a, s.b)
-    disc.style.setProperty('--risk', riskVal.toFixed(3))
+    disc.style.setProperty('--risk', shownRisk.toFixed(3))
     disc.classList.toggle('risk', risk)
     disc.dataset.zone = risk ? 'risk' : 'safe'
     disc.title = `${t('spin.help')} · ${zoneText(risk)}`

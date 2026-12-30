@@ -278,8 +278,11 @@ export function guideLines(from: Vec2, contact: Contact | null, dir: Vec2, far =
   const box = opts.table ? playable(opts.table) : null
   const fit = (start: Vec2, vec: Vec2): Vec2 => (box ? clipToCloth(start, vec, box) : vec)
   if (!contact) {
-    // free line: the default scales `far` with the snooker table like before; a long preset takes at least its target
-    const freeLen = len('far', preset === 'default' ? far * scale : Math.max(far * scale, presetLens.far))
+    // free line: the default scales `far` with the snooker table like before; a long preset takes at least its target;
+    // an explicit `lengths.far` overrides the preset (like object/cueAfter/bounce do)
+    const farOpt = opts.lengths?.far
+    const given = farOpt !== undefined && Number.isFinite(farOpt) && farOpt > 0
+    const freeLen = len('far', given ? farOpt : preset === 'default' ? far * scale : Math.max(far * scale, presetLens.far))
     const vec = fit(from, { x: d.x * freeLen, y: d.y * freeLen })
     return { cuePath: [from, { x: from.x + vec.x, y: from.y + vec.y }] }
   }

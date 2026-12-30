@@ -243,6 +243,7 @@ const host = createGameHost({
     oldCam: params.get('debug') === '1' && params.get('oldcam') === '1',
     oldAim: params.get('debug') === '1' && params.get('oldaim') === '1',
     replayPreview: params.get('debug') === '1' && params.get('replaypreview') === '1',
+    oldGuide: params.get('debug') === '1' && params.get('oldguide') === '1',
     noRepick: params.get('debug') === '1' && params.get('norepick') === '1',
     noSeed: params.get('debug') === '1' && params.get('noseed') === '1',
     repickLocked: params.get('debug') === '1' && params.get('repicklocked') === '1',
@@ -304,8 +305,9 @@ showBalls(stage().balls, 0)
 function setChosenCam(m: CamMode): void {
   if (view !== null) return
   vw.chosen = m
-  // the choice holds during a stroke too (the aim camera rises behind it); a replay keeps its tv camera
-  if (!host.session.replaying && !host.session.watchingOpponent()) setCam(vw.chosen)
+  // the choice holds during a stroke too (the aim camera rises behind it); the replay keeps its tv camera unless the
+  // player picks another camera during it (P6d: camera operations are allowed in a replay)
+  if (!host.session.watchingOpponent()) setCam(vw.chosen)
   hud.update()
   flow.cameraUsed(vw.chosen)
 }
@@ -341,7 +343,7 @@ const hud = createHud({
   menu: () => flow.pause(), undo: () => host.session.undo(), rerack: () => host.session.rerack(), replace: () => host.session.replace(),
   help: () => openTour(),
   recall: () => host.session.recall(), replay: () => host.session.toggleReplay(),
-  busy: () => hudDefer && (host.session.striking || host.session.playing()),
+  busy: () => hudDefer && (host.session.striking || (host.session.playing() && !host.session.replaying)),
   pulling: () => host.session.pulling,
   // debug &hintstay=1: the hint never counts strokes (the browser check's broken variant)
   hintStay: params.get('debug') === '1' && params.get('hintstay') === '1',
@@ -510,7 +512,7 @@ const debug = installDebug({
   lost: () => context.lost, settled: () => view !== null || rig.settled,
   sim: () => (runner === syncRunner ? { mode: 'sync' } : workerRunner.stats),
   cue: () => (host.session.interactive ? host.session.cueOnScreen() : null), snap: () => host.session.snap,
-  aim: () => host.session.debugState(), ai: () => host.session.aiState(), debugAim: (p) => host.session.debugAim(p),
+  aim: () => host.session.debugState(), guide: () => host.session.guide(), ai: () => host.session.aiState(), debugAim: (p) => host.session.debugAim(p),
   mode: () => (view === null ? rig.mode : null), rig, rigActive: view === null, sbHoles: () => sbMask.holes,
   game: () => flow.debugState(), flow: flow.debug, setGame: (k, m, level, eightRules) => flow.debug.start(k === 'snooker' ? 'snooker' : '8ball', m, undefined, level, eightRules),
   pad: () => pad.state(),

@@ -271,13 +271,14 @@ describe('Queue-Stoß', () => {
     expect(strikeCue(lone(), shot({ a: 0.5, b: 0.2, power: 3 })).miscue).toBe(false)
   })
 
-  it('Klemmen: power 0–14 (P6c: die 80 % Break-Zugabe von 7.2 kommt auf 12.96), elev 0–0.95, a/b je auf ±0.6 vor dem Fehlstoßtest', () => {
-    const s14 = strikeCue(lone(), shot({ power: 14 })).speed
-    expect(strikeCue(lone(), shot({ power: 50 })).speed).toBe(s14)
-    // a normal full stroke (7.2) stays below the widened clamp, the break-boosted one (12.96) as well
-    expect(strikeCue(lone(), shot({ power: 7.2 })).speed).toBeLessThan(s14)
-    expect(strikeCue(lone(), shot({ power: 12.96 })).speed).toBeGreaterThan(strikeCue(lone(), shot({ power: 7.2 })).speed)
-    expect(strikeCue(lone(), shot({ power: 12.96 })).speed).toBeLessThan(s14)
+  it('Klemmen: power 0–16 (P6d: die 100 % Break-Zugabe von 7.2 kommt auf 14.4), elev 0–0.95, a/b je auf ±0.6 vor dem Fehlstoßtest', () => {
+    const s16 = strikeCue(lone(), shot({ power: 16 })).speed
+    expect(strikeCue(lone(), shot({ power: 50 })).speed).toBe(s16)
+    // a normal full stroke (7.2) stays below the widened clamp, the break-boosted one (14.4) as well
+    expect(strikeCue(lone(), shot({ power: 7.2 })).speed).toBeLessThan(s16)
+    expect(strikeCue(lone(), shot({ power: 14.4 })).speed).toBeGreaterThan(strikeCue(lone(), shot({ power: 7.2 })).speed)
+    expect(strikeCue(lone(), shot({ power: 14.4 })).speed).toBeLessThan(s16)
+    expect(strikeCue(lone(), shot({ power: 12.96 })).speed).toBeLessThan(strikeCue(lone(), shot({ power: 14.4 })).speed)
     const e95 = lone()
     strikeCue(e95, shot({ power: 3, elev: 0.95 }))
     const e2 = lone()

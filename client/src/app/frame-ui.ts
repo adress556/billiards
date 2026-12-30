@@ -39,11 +39,17 @@ export interface FrameUiDeps {
  * While a stroke starts and runs (`busy`) the page's DOM stays as it is (flow and HUD hold their state).
  */
 export function frameUi(d: FrameUiDeps, ts: TableScene, s: Session, time: number): void {
-  const busy = s.striking || s.playing()
-  const traj = !d.fixedView && d.cheat?.() && !s.aiOwns() ? s.trajectory() : null
-  ts.guides.set(d.fixedView ? null : s.guide(), d.guideLevel(), traj)
+  const playing = s.playing()
+  const replaying = s.replaying
+  const busy = s.striking || playing
+  // P6d: the physics preview (one deterministic simulation, the same shot as `play`) shows for every normal aim and
+  // pull, unless the guides are switched off entirely (key G, level 'off'); the computer's turn keeps none
+  const level = d.guideLevel()
+  const traj = !d.fixedView && level !== 'off' && !s.aiOwns() ? s.trajectory() : null
+  ts.guides.set(d.fixedView ? null : s.guide(), level, traj)
   ts.guides.update(d.camera)
-  d.trajOverlay?.update(s.kind, d.hudHidden || d.menuUp() ? null : traj)
+  // the verdict / potted card stays the secret cheat preview's overlay (key X+C / swipe): the lines now always show
+  d.trajOverlay?.update(s.kind, d.hudHidden || d.menuUp() || !d.cheat?.() ? null : traj)
   const mk = d.fixedView ? null : s.marker()
   ts.marker.show(mk?.p ?? null, mk?.state)
   ts.marker.setZone(mk?.zone ?? null)
@@ -61,9 +67,10 @@ export function frameUi(d: FrameUiDeps, ts: TableScene, s: Session, time: number
     undo: s.undoable() > 0,
     replace: s.canReplace() && !menu,
     recall: s.canRecall() && !menu,
-    replay: s.canReplay() && !menu,
+    replay: (s.canReplay() || s.replaying) && !menu,
     menu,
-    busy,
+    // a replay is not a locked stroke: the HUD (camera button, its menu) stays usable while the last stroke plays again
+    busy: s.striking || (playing && !replaying),
     over: s.shots.game.rules.phase === 'over',
   })
   // the place / call top view waits for the camera's hold after a stroke

@@ -68,8 +68,10 @@ const server = createServer((req, res) => {
 })
 if (!REMOTE) await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 const BASE = REMOTE ?? `http://127.0.0.1:${server.address().port}/`
-// the same GPU path as the screenshot script (ANGLE on Metal)
-const browser = await chromium.launch({ executablePath: browserPath(), args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] })
+// the same GPU path as the screenshot script (ANGLE on Metal; elsewhere the browser's own default, e.g. D3D11 on
+// Windows, where Metal made every mouse event wait for a software frame)
+const GPU_ARGS = process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : []
+const browser = await chromium.launch({ executablePath: browserPath(), args: GPU_ARGS })
 
 const results = []
 /**
@@ -303,6 +305,10 @@ await check('pool: the power follows the pull (long pull moves the cue ball fart
     } : null)
     try {
       await page.waitForFunction(() => window.__billard.state().settled)
+      // a normal stroke, not the boosted break: the pull-to-power relation is what this check measures (the break's
+      // ×2 power and ×1.65 pull gain are checked separately)
+      await page.evaluate(() => window.__billard.flow.rules({ phase: 'groups', groups: ['solids', 'stripes'], ballInHand: 'none' }))
+      await page.waitForTimeout(100)
       const before = await state(page)
       await pullStroke(page, metres)
       await page.waitForFunction(() => window.__billard.state().shots === 1, null, { timeout: 20_000 })
@@ -321,7 +327,73 @@ await check('pool: the power follows the pull (long pull moves the cue ball fart
   assert(short > 0.002 && long > 3 * short, `kraft folgt nicht dem Auszug: short ${short.toFixed(3)} m, long ${long.toFixed(3)} m`)
 })
 
-// --- 2b. the stroke does not block the page ------------------------------------------------------------------------
+// --- 2b. the aim guide stays while pressing / pulling until the tip touches the ball (P6d) ---------------------------
+// The own turn keeps the aim guide while the cue ball is pressed (no pull yet), through the whole pull and until the
+// cue tip touches the ball; once the balls are played it goes. Broken (--counter): the old rule, guide only at rest.
+await check('pool: the aim guide stays while pressing the cue ball and pulling back, and until the tip touches the ball', 'guide gone while pulling', async (ctx) => {
+  const { page } = await open(ctx, `table=pool${COUNTER ? '&oldguide=1' : ''}`)
+  await page.waitForFunction(() => {
+    const st = window.__billard.state()
+    return st.settled && st.settledMode === 'aim' && st.frames > 10 && st.aim?.cueVisible
+  })
+  await page.waitForTimeout(300)
+  const hasGuide = () => page.evaluate(() => { const g = window.__billard.guide(); return !!g && !!g.lines && Array.isArray(g.lines.cuePath) && g.lines.cuePath.length >= 2 })
+  assert(await hasGuide(), 'guide gone while pulling: no guide at rest')
+  const s = await state(page)
+  assert(!!s.cue && !!s.aim, 'guide gone while pulling: no cue ball or pull axis on screen')
+  const { x, y } = s.cue
+  const { back, pxPerM } = s.aim
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  // checked inside the page after 90 ms (a long press on the placed break cue ball for 600 ms picks it up: the moves
+  // follow at once so the press stays a press and becomes a pull)
+  const pressed = await page.evaluate(() => new Promise((resolve) => setTimeout(() => {
+    const g = window.__billard.guide()
+    resolve({ guide: !!g && !!g.lines && Array.isArray(g.lines.cuePath) && g.lines.cuePath.length >= 2, pull: window.__billard.state().aim.pull })
+  }, 90)))
+  assert(pressed.pull === 0, `guide gone while pulling: the cue ball already moved on a press (pull ${pressed.pull})`)
+  assert(pressed.guide, 'guide gone while pulling: gone after pressing the cue ball (no pull yet)')
+  for (const pullM of [0.05, 0.25]) {
+    const from = pullM === 0.05 ? 0 : 0.05
+    for (let i = 1; i <= 3; i++) {
+      const m = from + ((pullM - from) * i) / 3
+      await page.mouse.move(x + back.x * pxPerM * m, y + back.y * pxPerM * m)
+    }
+    const now = await page.evaluate(() => {
+      const g = window.__billard.guide()
+      return {
+        pull: window.__billard.state().aim.pull,
+        guide: !!g && !!g.lines && Array.isArray(g.lines.cuePath) && g.lines.cuePath.length >= 2,
+      }
+    })
+    assert(now.pull > 0.04, `guide gone while pulling: the pull of ${pullM} m did not register (${now.pull})`)
+    assert(now.guide, `guide gone while pulling: gone at a pull of ${pullM} m`)
+  }
+  // release and watch every frame: the guide is still shown during the forward stroke (the tip has not touched the
+  // ball yet) and gone in every frame once the stroke is played
+  const tracePromise = page.evaluate(() => new Promise((resolve) => {
+    const out = []
+    const t0 = performance.now()
+    const tick = () => {
+      const st = window.__billard.state()
+      const g = window.__billard.guide()
+      out.push({ striking: !!(st.aim && st.aim.striking), playing: st.playing, shots: st.shots, guide: !!g && !!g.lines && g.lines.cuePath.length >= 2 })
+      if (performance.now() - t0 < 1200) requestAnimationFrame(tick)
+      else resolve(out)
+    }
+    requestAnimationFrame(tick)
+  }))
+  await page.mouse.up()
+  const trace = await tracePromise
+  const forward = trace.filter((f) => f.striking)
+  assert(forward.length >= 1, 'guide gone while pulling: no forward-stroke frame was seen')
+  assert(forward.every((f) => f.guide), 'guide gone while pulling: the guide disappeared before the tip touched the ball')
+  const played = trace.filter((f) => !f.striking && f.playing && f.shots >= 1)
+  assert(played.length >= 1, 'guide gone while pulling: the stroke was not played')
+  assert(played.every((f) => !f.guide), 'guide gone while pulling: the guide stayed after the tip touched the ball')
+}, { width: 844, height: 390 })
+
+// --- 2c. the stroke does not block the page ------------------------------------------------------------------------
 // The simulation of a stroke runs in a worker. Absolute criterion (a ratio against the synchronous runner was flaky: a
 // cheap stroke gives ~28 ms synchronously on a fast machine): in the worker run no long task over 50 ms and the longest
 // gap of a 4 ms canary timer <= 34 ms (two frames), median of 3 strokes.
@@ -947,7 +1019,7 @@ await check('game over: "Play again" starts afresh — no balls, playback or res
 await check('8-ball call from the aim camera: top view, six hotspots inside the window, a tap calls, back to aim, the stroke carries the call', 'hotspot off screen', async (ctx) => {
   const { page } = await open(ctx, 'table=pool', tapWorker)
   await page.waitForFunction(() => window.__billard.state().settledMode === 'aim', null, { timeout: 10_000 })
-  await page.evaluate(() => window.__billard.flow.rules({ phase: 'groups', groups: ['solids', 'stripes'], ballInHand: 'none' }, [1, 2, 3, 4, 5, 6, 7]))
+  await page.evaluate(() => window.__billard.flow.rules({ phase: 'groups', groups: ['solids', 'stripes'], ballInHand: 'none' }))
   await page.waitForFunction(() => window.__billard.state().settledMode === 'top', null, { timeout: 10_000 }).catch(() => {
     throw new Error('the call did not switch to the top view')
   })
@@ -1003,7 +1075,7 @@ await check('ultra: switching to top and tv, a stroke and its replay compile no 
   await added('during the stroke and its replay')
 })
 
-await check('replay: key R replays the last stroke from the tv camera, any key skips it, the game is unchanged', 'replay broken', async (ctx) => {
+await check('replay: key R replays the last stroke from the tv camera, a normal key skips it, and P6d camera controls work during it; the game is unchanged', 'replay broken', async (ctx) => {
   // broken: key R never reaches the page
   const { page } = await open(ctx, 'table=pool', COUNTER ? () => window.addEventListener('keydown', (e) => (e.key === 'r' || e.key === 'R') && e.stopImmediatePropagation(), true) : null)
   await page.waitForFunction(() => window.__billard.state().settled)
@@ -1027,27 +1099,60 @@ await check('replay: key R replays the last stroke from the tv camera, any key s
   assert(await page.evaluate(() => document.getElementById('replay-badge').classList.contains('on')), 'replay broken: no replay badge')
   const moved = during.balls.some((b) => { const o = rest.balls.find((q) => q.id === b.id); return Math.hypot(b.x - o.x, b.y - o.y) > 0.01 })
   assert(moved, 'replay broken: the replay shows the rest position, not the stroke')
-  // any key skips (and does nothing else: C would switch the camera)
-  await page.keyboard.press('c')
+  // a normal key skips (and does nothing else)
+  await page.keyboard.press('x')
   await page.waitForTimeout(200)
   const after = await state(page)
   assert(!after.replaying, 'replay broken: a key did not skip the replay')
-  assert((await page.evaluate(() => window.__billard.mode())) === 'aim', 'replay broken: not back on the chosen camera after the replay (or C cycled it)')
+  assert((await page.evaluate(() => window.__billard.mode())) === 'aim', 'replay broken: not back on the chosen camera after the replay')
   assert(JSON.stringify(after.balls) === JSON.stringify(rest.balls), 'replay broken: the balls are not where they were before the replay')
   assert(JSON.stringify(await game(page)) === game0, 'replay broken: the game changed during the replay')
   assert(after.shots === 1, `replay broken: the replay counted as a stroke (${after.shots})`)
-  // a tap on the camera button and on the menu button during a replay skips it and does nothing else
-  for (const btn of ['#cam-btn', '#menu-btn']) {
-    await page.keyboard.press('r')
-    await page.waitForTimeout(400)
-    assert((await state(page)).replaying, `replay broken: no second replay before tapping ${btn}`)
-    await page.click(btn)
-    await page.waitForTimeout(300)
-    const g = await game(page)
-    assert(!(await state(page)).replaying, `replay broken: tapping ${btn} did not skip the replay`)
-    assert((await page.evaluate(() => window.__billard.mode())) === 'aim', `replay broken: tapping ${btn} during the replay also cycled the camera`)
-    assert(!g.modals?.length && !g.menu, `replay broken: tapping ${btn} during the replay also opened ${JSON.stringify(g.modals)}`)
+  // P6d: camera controls work during a replay (key C cycling, the camera menu, zoom keys) and do not skip it
+  await page.keyboard.press('r')
+  await page.waitForTimeout(300)
+  assert((await state(page)).replaying, 'replay broken: no second replay before pressing C')
+  assert((await page.evaluate(() => window.__billard.mode())) === 'tv', 'replay broken: the second replay did not start on tv')
+  await page.keyboard.press('c')
+  await page.waitForTimeout(200)
+  assert((await state(page)).replaying, 'replay broken: key C skipped the replay instead of switching the camera')
+  assert((await page.evaluate(() => window.__billard.mode())) === 'top', 'replay broken: key C did not switch the camera during the replay')
+  await page.click('#cam-btn')
+  await page.waitForTimeout(150)
+  assert(await page.evaluate(() => !document.getElementById('cam-menu').hidden), 'replay broken: the camera menu did not open during the replay')
+  assert((await state(page)).replaying, 'replay broken: opening the camera menu skipped the replay')
+  await page.click('#cam-menu .cam-item:nth-child(3)') // tv (aim, top, tv, …)
+  await page.waitForTimeout(150)
+  assert((await page.evaluate(() => window.__billard.mode())) === 'tv', 'replay broken: picking tv in the camera menu during the replay did not switch to it')
+  assert((await state(page)).replaying, 'replay broken: picking a camera in the menu skipped the replay')
+  const z0 = (await state(page)).zoom
+  await page.keyboard.down('=')
+  await page.waitForTimeout(250)
+  await page.keyboard.up('=')
+  await page.waitForTimeout(100)
+  const z1 = (await state(page)).zoom
+  assert(z1 !== z0, `replay broken: the zoom key did not zoom during the replay (${z0} -> ${z1})`)
+  assert((await state(page)).replaying, 'replay broken: zooming skipped the replay')
+  // a non-camera tap (the menu button) still skips the replay and does not open the pause menu; start a fresh replay
+  // so the check does not depend on how long the earlier one lasts
+  if ((await state(page)).replaying) {
+    await page.keyboard.press('x')
+    await page.waitForTimeout(200)
   }
+  await page.keyboard.press('r')
+  await page.waitForTimeout(300)
+  assert((await state(page)).replaying, 'replay broken: no replay before tapping the menu button')
+  await page.click('#menu-btn')
+  await page.waitForTimeout(300)
+  const g = await game(page)
+  assert(!(await state(page)).replaying, 'replay broken: tapping #menu-btn did not skip the replay')
+  assert(!g.modals?.length && !g.menu, `replay broken: tapping #menu-btn during the replay also opened ${JSON.stringify(g.modals)}`)
+  // skipping ends on the chosen camera (the menu pick tv), with the rest position and the same game
+  const end = await state(page)
+  assert((await page.evaluate(() => window.__billard.mode())) === 'tv', 'replay broken: not back on the chosen camera after the replay')
+  assert(JSON.stringify(end.balls) === JSON.stringify(rest.balls), 'replay broken: the balls changed during the camera controls in the replay')
+  assert(JSON.stringify(await game(page)) === game0, 'replay broken: the game changed during the replay')
+  assert(end.shots === 1, `replay broken: the replay counted as a stroke (${end.shots})`)
 })
 
 await check('replay after a scratch: the replayed cue ball moves (not frozen at the ball-in-hand suggestion)', 'scratch hidden', async (ctx) => {
@@ -1066,14 +1171,21 @@ await check('replay after a scratch: the replayed cue ball moves (not frozen at 
   const rest = await state(page)
   assert(rest.phase === 'place', `the stroke was no scratch (phase ${rest.phase})`)
   await page.keyboard.press('r')
-  const xs = []
-  for (let i = 0; i < 12; i++) {
-    const s = await state(page)
-    if (!s.replaying && i > 0) break
-    const b0 = s.balls.find((b) => b.id === 0)
-    xs.push(b0.potted ? 'potted' : `${b0.x.toFixed(4)},${b0.y.toFixed(4)}`)
-    await page.waitForTimeout(80)
-  }
+  // sampled once per frame inside the page (P6d speeds the quiet tail of the playback up: polling from Node was
+  // slower than the short replay)
+  const xs = await page.evaluate(() => new Promise((resolve) => {
+    const out = []
+    const t0 = performance.now()
+    const tick = () => {
+      const s = window.__billard.state()
+      const b0 = s.balls.find((b) => b.id === 0)
+      out.push(b0.potted ? 'potted' : `${b0.x.toFixed(4)},${b0.y.toFixed(4)}`)
+      if (!s.replaying && out.length > 1) resolve(out)
+      else if (performance.now() - t0 > 5000) resolve(out)
+      else requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }))
   assert(new Set(xs).size >= 3, `scratch hidden: the replayed cue ball does not move (${JSON.stringify(xs)})`)
 })
 
@@ -1156,7 +1268,7 @@ async function strokeSeen(page, from) {
   let last = -1
   for (let i = 0; i < log.length; i++) if (log[i].mov.length) last = i
   let drift = 0
-  if (last >= 0) for (let i = last; i < log.length && log[i].t <= log[last].t + 750; i++)
+  if (last >= 0) for (let i = last; i < log.length && log[i].t <= log[last].t + 300; i++)
     for (let k = 0; k < 4; k++) drift = Math.max(drift, Math.hypot(log[i].c[k].x - log[last].c[k].x, log[i].c[k].y - log[last].c[k].y))
   const after = last >= 0 ? log[log.length - 1].t - log[last].t : 0
   if (worst.id === null) worst.share = 1
@@ -1203,13 +1315,13 @@ for (const [vp, extra, tag] of [[{ width: 1440, height: 900 }, [], '1440'], [PHO
     }
   }, vp, ...extra)
 
-await check('aim camera: the camera holds still for 0.8 s after the last ball rests, then returns', 'camera moved in the hold', async (ctx) => {
+await check('aim camera: the camera holds still for 0.4 s after the last ball rests, then returns', 'camera moved in the hold', async (ctx) => {
   // broken: the old stroke camera (no hold: the aim pose comes back 0.5 s after the balls rest, debug &oldcam=1)
   const page = await longStroke(ctx)
   const r = await strokeSeen(page, 1)
-  console.log(`  drift in the 0.75 s after the last ball rested: ${r.drift.toFixed(2)} px`)
+  console.log(`  drift in the 0.3 s after the last ball rested: ${r.drift.toFixed(2)} px`)
   assert(r.after >= 1500, `the log ended ${r.after} ms after the balls rested`)
-  assert(r.drift <= 1, `camera moved in the hold: the table corners moved ${r.drift.toFixed(1)} px within 0.75 s of the last ball resting`)
+  assert(r.drift <= 1, `camera moved in the hold: the table corners moved ${r.drift.toFixed(1)} px within 0.3 s of the last ball resting`)
   // and it does go back to the aim camera afterwards
   await page.waitForFunction(() => window.__billard.state().settledMode === 'aim' && !window.__billard.state().holding, null, { timeout: 15_000 })
 }, { width: 1440, height: 900 })
@@ -1229,14 +1341,14 @@ for (const [vp, extra, tag] of [[{ width: 1440, height: 900 }, [], '1440'], [PHO
     assert(r.balls >= 1, 'the computer\'s stroke moved no ball')
     assert(r.worst.share >= 0.95, `computer stroke camera: ball ${r.worst.id} on screen in only ${(r.worst.share * 100).toFixed(1)} % of its moving frames`)
     // the person's stroke ended in a hold the computer waited for: its think clock (it stands still while the computer
-    // waits) starts only after the 0.8 s hold — whatever its search takes
+    // waits) starts only after the 0.4 s hold (P6d: 0.18 s settle + 0.4 s hold) — whatever its search takes
     const log = await page.evaluate(() => window.__strokeLog)
     let rest = -1
     for (let i = 0; i < log.length && log[i].shots < 2; i++) if (log[i].mov.length && log[i].playing) rest = log[i].t
     const starts = log.find((e) => e.t > rest && e.think > 0)
     const gap = starts && rest > 0 ? starts.t - rest : -1
     console.log(`  the computer's think clock started ${gap.toFixed(0)} ms after the balls rested`)
-    assert(gap >= 780, `computer stroke camera: the computer's turn started ${gap.toFixed(0)} ms after the balls rested, inside the 0.8 s hold`)
+    assert(gap >= 350, `computer stroke camera: the computer's turn started ${gap.toFixed(0)} ms after the balls rested, inside the 0.4 s hold`)
   }, vp, ...extra)
 
 await check('zoom: the mouse wheel zooms the camera on now (clamped), the pull and the stroke still work', 'zoom broken', async (ctx) => {
@@ -1515,6 +1627,9 @@ await check('touch (390): pulling the cue ball back and letting go strikes; a re
   const { page } = await open(ctx, 'table=pool', init)
   const cdp = await ctx.newCDPSession(page)
   const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: touchPoints.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y), id: p.id, radiusX: 6, radiusY: 6, force: 1 })) })
+  // a normal stroke, not the boosted break (its ×1.65 pull gain would scale the fine-finger steps too)
+  await page.evaluate(() => window.__billard.flow.rules({ phase: 'groups', groups: ['solids', 'stripes'], ballInHand: 'none' }))
+  await page.waitForTimeout(100)
   const s = await state(page)
   const { back, pxPerM } = s.aim
   const along = (m) => ({ x: s.cue.x + back.x * pxPerM * m, y: s.cue.y + back.y * pxPerM * m, id: 1 })
@@ -2167,7 +2282,7 @@ await check('controller: the foul decision by D-pad + A; B does not dismiss it; 
 await check('controller: the 8-ball call by D-pad + A', 'pad call: no pocket called', async (ctx) => {
   const { page } = await open(ctx, `table=pool${COUNTER ? '&nopadfocus=1' : ''}`, padStub(XBOX_ID))
   await page.waitForFunction(() => window.__billard.state().settledMode === 'aim', null, { timeout: 10_000 })
-  await page.evaluate(() => window.__billard.flow.rules({ phase: 'groups', groups: ['solids', 'stripes'], ballInHand: 'none' }, [1, 2, 3, 4, 5, 6, 7]))
+  await page.evaluate(() => window.__billard.flow.rules({ phase: 'groups', groups: ['solids', 'stripes'], ballInHand: 'none' }))
   await page.waitForFunction(() => window.__billard.state().settledMode === 'top', null, { timeout: 10_000 })
   await padTap(page, 'right')
   await padTap(page, 'down')

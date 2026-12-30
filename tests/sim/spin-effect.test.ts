@@ -12,25 +12,27 @@ const lone = (): World => ({ table: pool, balls: [ball(0)] })
 const shot = (s: Partial<Shot>): Shot => ({ dir: { x: 1, y: 0 }, power: 4, a: 0, b: 0, elev: 0, ...s })
 
 describe('spinEffect: tip offset and power multiplier', () => {
-  it('follows the two linear branches and the power factor (P6c: 0.92→1.08 safe, 1.08→1.35 risk, clamp [0.75, 1.50])', () => {
+  it('follows the two linear branches and the power factor (P6d: 0.92→1.13 over the 80 % safe zone, 1.13→1.39 risk, clamp [0.75, 1.50])', () => {
     const half = POWER_MAX / 2
-    // safe zone 0..0.36: 0.92 → 1.08; risk band 0.36..0.60: 1.08 → 1.35; times 0.85 + 0.30·(power/POWER_MAX)
+    // safe zone 0..0.48: 0.92 → 1.13; risk band 0.48..0.60: 1.13 → 1.39; times 0.85 + 0.30·(power/POWER_MAX)
     expect(spinEffect(0, half)).toBeCloseTo(0.92 * 1.0, 12)
-    expect(spinEffect(0.18, half)).toBeCloseTo(1.0 * 1.0, 12)
-    expect(spinEffect(0.36, half)).toBeCloseTo(1.08, 12)
-    expect(spinEffect(0.48, half)).toBeCloseTo(1.215, 12)
-    expect(spinEffect(0.6, half)).toBeCloseTo(1.35, 12)
-    // power factor: soft 0.85, half 1.00, full 1.15; safe-zone curve at 0.30 = 0.92 + 0.16·(0.30/0.36)
-    const at30 = 0.92 + (0.16 * 0.3) / 0.36
+    expect(spinEffect(0.24, half)).toBeCloseTo(1.025, 12)
+    expect(spinEffect(0.48, half)).toBeCloseTo(1.13, 12)
+    expect(spinEffect(0.54, half)).toBeCloseTo(1.26, 12)
+    expect(spinEffect(0.6, half)).toBeCloseTo(1.39, 12)
+    // power factor: soft 0.85, half 1.00, full 1.15; safe-zone curve at 0.30 = 0.92 + 0.21·(0.30/0.48)
+    const at30 = 0.92 + (0.21 * 0.3) / 0.48
     expect(spinEffect(0.3, 0)).toBeCloseTo(at30 * 0.85, 12)
     expect(spinEffect(0.3, POWER_MAX)).toBeCloseTo(at30 * 1.15, 12)
     expect(spinEffect(0.3, POWER_MAX * 2)).toBeCloseTo(at30 * 1.15, 12) // clamped
-    // the whole multiplier is clamped to [0.75, 1.50]: the rim at full power would be 1.35 × 1.15 = 1.5525
+    // the whole multiplier is clamped to [0.75, 1.50]: the rim at full power would be 1.39 × 1.15 = 1.5985
     expect(spinEffect(10, POWER_MAX)).toBeCloseTo(1.5, 12)
     expect(spinEffect(0, 0)).toBeCloseTo(0.92 * 0.85, 12)
     expect(spinEffect(0, 0)).toBeGreaterThanOrEqual(0.75)
     expect(spinEffect(10, POWER_MAX)).toBeLessThanOrEqual(1.5)
-    // P6c is stronger than P6b everywhere (old safe 0.85→1.00, risk 1.00→1.25, clamp [0.7, 1.45])
+    // the AI's ±0.25 offset keeps its P6c multiplier (≈1.0294 at half power): 0.92 + 0.21·(0.25/0.48) = 1.029375
+    expect(spinEffect(0.25, half)).toBeCloseTo(1.029375, 12)
+    // P6d is still stronger than P6b everywhere (old safe 0.85→1.00, risk 1.00→1.25, clamp [0.7, 1.45])
     const old = (n: number, p: number) => {
       const nn = Math.max(0, n)
       const region = nn <= 0.36 ? 0.85 + 0.15 * (nn / 0.36) : nn < 0.6 ? 1 + 0.25 * ((nn - 0.36) / 0.24) : 1.25
@@ -43,7 +45,7 @@ describe('spinEffect: tip offset and power multiplier', () => {
     expect(spinEffect(Number.NaN, Number.NaN)).toBeCloseTo(0.92 * 0.85, 12)
     expect(spinEffect(-5, -5)).toBeCloseTo(0.92 * 0.85, 12)
     // a non-finite power counts as no power (centre factor 0.85), like miscueChance
-    expect(spinEffect(0.5, Number.POSITIVE_INFINITY)).toBeCloseTo((1.08 + 0.27 * (0.14 / 0.24)) * 0.85, 12)
+    expect(spinEffect(0.5, Number.POSITIVE_INFINITY)).toBeCloseTo((1.13 + 0.26 * (0.02 / 0.12)) * 0.85, 12)
   })
   it('is monotone non-decreasing in the offset and in the power', () => {
     for (const p of [0, 1, POWER_MAX / 2, POWER_MAX]) {
@@ -109,14 +111,14 @@ describe('spinEffect in the stroke (strikeCue)', () => {
     strikeCue(wm, shot({ power: 4, b: 0.6, miscue: true }))
     expect(wm.balls[0]!.w).toEqual({ x: 0, y: 0, z: 0 })
   })
-  it('miscueChance uses the P6b curve (safe circle 0.36, 40 % power factor)', () => {
-    expect(miscueChance(0.36, POWER_MAX)).toBe(0)
-    expect(miscueChance(0.4, POWER_MAX)).toBeCloseTo(0.01, 12)
-    expect(miscueChance(0.45, POWER_MAX)).toBeCloseTo(0.05, 12)
-    expect(miscueChance(0.5, POWER_MAX)).toBeCloseTo(0.14, 12)
-    expect(miscueChance(0.55, POWER_MAX)).toBeCloseTo(0.32, 12)
+  it('miscueChance uses the P6d curve (safe circle 0.48, 50 % power factor at zero power)', () => {
+    expect(miscueChance(0.48, POWER_MAX)).toBe(0)
+    expect(miscueChance(0.5, POWER_MAX)).toBeCloseTo(0.02, 12)
+    expect(miscueChance(0.53, POWER_MAX)).toBeCloseTo(0.08, 12)
+    expect(miscueChance(0.55, POWER_MAX)).toBeCloseTo(0.18, 12)
+    expect(miscueChance(0.58, POWER_MAX)).toBeCloseTo(0.4, 12)
     expect(miscueChance(0.6, POWER_MAX)).toBeCloseTo(0.6, 12)
-    expect(miscueChance(0.55, 0)).toBeCloseTo(0.16, 12)
+    expect(miscueChance(0.55, 0)).toBeCloseTo(0.09, 12)
   })
 })
 

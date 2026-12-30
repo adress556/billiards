@@ -223,10 +223,10 @@ describe('CameraRig: into the stroke fast, hold, back slowly', () => {
     rig.hold(CAM_HOLD)
     expect(rig.holding).toBe(true)
     const p0 = cam.position.clone()
-    // the stroke ends and the next aim is set during the hold (as shotDone does at +0.5 s)
+    // the stroke ends and the next aim is set during the hold (P6d: CAM_HOLD = 0.4 s, shotDone sets the next aim early in it)
     let tt = 0
     for (; tt < CAM_HOLD - 1e-9; tt += 1 / 60) {
-      if (tt > 0.5) {
+      if (tt > 0.1) {
         rig.stroke(null)
         rig.aim({ x: 0.7, y: 0.3 }, { x: -1, y: 0 })
       }
@@ -244,7 +244,7 @@ describe('CameraRig: into the stroke fast, hold, back slowly', () => {
       const { cam, rig } = make()
       rig.strokeBox(box, dir)
       for (let i = 0; i < 240; i++) rig.update(1 / 60)
-      // as in play: the stroke ends and the next aim is set while the camera holds (shotDone at +0.5 s, hold 0.8 s)
+      // as in play: the stroke ends and the next aim is set while the camera holds (P6d: hold 0.4 s)
       if (hold) rig.hold(0.1)
       rig.stroke(null)
       rig.aim({ x: 0.7, y: 0.3 }, { x: -1, y: 0 })

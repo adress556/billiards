@@ -139,15 +139,15 @@ function checkInvariant(world: World, rules: EightState | SnookerState): void {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
-/** Extra cue tip speed on the first stroke of an 8-ball break (full pull 7.2 → 12.96 m/s, +80 %). */
-export const BREAK_POWER_BOOST = 1.8
+/** Extra cue tip speed on the first stroke of an 8-ball break (full pull 7.2 → 14.4 m/s, ×2.0 = 200 %). */
+export const BREAK_POWER_BOOST = 2
 
 /** True only for the opening stroke of an 8-ball frame (Chinese or WPA/pub): shot 0 in the break phase. */
 export function isEightBreak(g: Pick<Game, 'kind' | 'shotNo' | 'rules'>): boolean {
   return g.kind === '8ball' && g.shotNo === 0 && g.rules.kind === '8ball' && g.rules.phase === 'break'
 }
 
-/** The cue tip speed actually played: the shot's power, boosted by 80 % on an 8-ball break. Snooker is unchanged. */
+/** The cue tip speed actually played: the shot's power, doubled on an 8-ball break (200 % at full pull). Snooker is unchanged. */
 export function effectivePower(g: Pick<Game, 'kind' | 'shotNo' | 'rules'>, power: number): number {
   return isEightBreak(g) ? power * BREAK_POWER_BOOST : power
 }
@@ -205,7 +205,7 @@ export function play(g: Game, input: PlayInput, onFrame?: (t: number, w: World) 
   const w = copyWorld(g.world)
   if (input.place) putAt(w, CUE_ID, input.place)
   const before = copyWorld(w)
-  // the one shared stroke entry: an 8-ball break's first stroke gets +20 % power here (people, AI, replay alike)
+  // the one shared stroke entry: an 8-ball break's first stroke gets the ×2 power boost here (people, AI, replay alike)
   strikeCue(w, effectiveShot(g, input.shot))
   const res = simulate(w, onFrame, frameEvery)
   if (res.timedOut) throw new Error('simulation timed out')

@@ -14,8 +14,10 @@ import { cross3 } from './vec.ts'
  * reaction; lower than `tableE` because the tip is still on the ball and the cloth is
  * compressed), `jumpMinVz` = launch speed (m/s) a stroke must give the ball to leave the cloth:
  * below it the slate reaction's vz is dropped and the ball stays on the cloth (so strokes at the
- * default elevation 0.087 never hop at any power; centre hit, the ball leaves the cloth from
- * elev ≈ 0.90/power: 0.45 at power 2, 0.113 at power 8).
+ * default elevation 0.087 never hop at any power up to STRIKE_POWER_MAX — P6d raised the bar
+ * from 0.3 to 0.5 because the ×2.0 break reaches 14.4 m/s; centre hit, the ball leaves the cloth
+ * from elev ≈ 1.51/power: 0.75 at power 2, 0.30 at power 5, 0.19 at power 8; a jump stroke at
+ * elev 0.6 still lifts from power 2.6 on).
  */
 export const CUE = {
   mass: 0.54,
@@ -27,12 +29,12 @@ export const CUE = {
   restVz: 0.05,
   contactRestVz: 0.05,
   jumpE: 0.25,
-  jumpMinVz: 0.3,
+  jumpMinVz: 0.5,
 }
 
 /**
  * Cue tip speed at full pull and the computer's power reference (m/s). `strikeCue` accepts up to STRIKE_POWER_MAX
- * (14 m/s) so the 8-ball break boost (+80 % → 12.96 m/s) is never cut off.
+ * (16 m/s) so the 8-ball break boost (×2.0 → 14.4 m/s) is never cut off.
  */
 export const POWER_MAX = 7.2
 /**
@@ -43,21 +45,21 @@ export const POWER_MAX = 7.2
 export const SPIN_CALIBRATION = 0.71
 
 /**
- * Radius of the spin disc's safe zone (tip offset in ball radii): inside it a miscue has no chance and the spin
- * effect is at most 1.08; from here to the 0.60 rim the risk rises. Shared by physics, the AI and the UI.
+ * Radius of the spin disc's safe zone (tip offset in ball radii, 80 % of the 0.60 rim): inside it a miscue has no
+ * chance and the spin effect is at most 1.13; from here to the rim the risk rises. Shared by physics, the AI and the UI.
  */
-export const SPIN_SAFE_MAX = 0.36
+export const SPIN_SAFE_MAX = 0.48
 
 /**
- * Largest cue tip speed `strikeCue` accepts (m/s): an 8-ball break boosts the 7.2 full pull by 80 % to 12.96, so the
- * clamp has to sit above that (14). Everything power-relative (miscue chance, spin multiplier, squirt share) still
+ * Largest cue tip speed `strikeCue` accepts (m/s): an 8-ball break boosts the 7.2 full pull ×2.0 to 14.4, so the
+ * clamp has to sit above that (16). Everything power-relative (miscue chance, spin multiplier, squirt share) still
  * normalises by POWER_MAX and clamps to 0–1, so a boosted break is no more error-prone than a full 100 % stroke.
  */
-export const STRIKE_POWER_MAX = 14
+export const STRIKE_POWER_MAX = 16
 
 /**
  * A cue stroke. `dir` = horizontal aim direction (normalised, must be non-zero), `power` = cue tip speed
- * (m/s, clamped to 0–STRIKE_POWER_MAX = 14: an 8-ball break boosts the 7.2 full pull by 80 % to 12.96),
+ * (m/s, clamped to 0–STRIKE_POWER_MAX = 16: an 8-ball break boosts the 7.2 full pull ×2.0 to 14.4),
  * `a` = sideways tip offset in R fractions (+ = right of the
  * aim direction), `b` = vertical tip offset (+ = above centre), both clamped to |·| ≤ 0.6,
  * `elev` = sine of the cue elevation (clamped to 0–0.95; normal strokes use 0.087 ≈ 5°).
@@ -72,30 +74,31 @@ const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x
 /** Knots of the miscue probability curve: [norm, chance at full power]. Monotone non-decreasing. */
 const MIS_CURVE: readonly (readonly [number, number])[] = [
   [SPIN_SAFE_MAX, 0],
-  [0.40, 0.01],
-  [0.45, 0.05],
-  [0.50, 0.14],
-  [0.55, 0.32],
+  [0.50, 0.02],
+  [0.53, 0.08],
+  [0.55, 0.18],
+  [0.58, 0.40],
   [0.60, 0.60],
   [0.85, 0.85],
 ]
 
 /**
  * Chance of a miscue for a tip offset of norm `√(a² + b²)` (in R) and tip speed `power` (m/s). Pure and
- * monotone non-decreasing in both: no risk up to the safe radius SPIN_SAFE_MAX (0.36); 1 % at 0.40, 5 % at 0.45,
- * 14 % at 0.50, 32 % at 0.55, 60 % at the 0.60 rim (at full power). The power factor runs from 0.5 (no power) to 1.0 (full `POWER_MAX`), so
- * a soft stroke is less likely to miscue at the same offset.
+ * monotone non-decreasing in both: no risk up to the safe radius SPIN_SAFE_MAX (0.48, 80 % of the rim); at full
+ * power 2 % at 0.50, 8 % at 0.53, 18 % at 0.55, 40 % at 0.58 and 60 % at the 0.60 rim. The power factor runs from
+ * 0.5 (no power) to 1.0 (full `POWER_MAX`), so a soft stroke is less likely to miscue at the same offset.
  */
 /**
  * Spin effect multiplier for a tip offset of norm `√(a² + b²)` (in R) and cue tip speed `power` (m/s):
- * inside the safe zone (0…SPIN_SAFE_MAX = 0.36) it rises linearly from 0.92 (centre) to 1.08 (safe edge); in the
- * outer risk band (0.36…0.60) from 1.08 to 1.35 (stronger, capped at 1.35); times the power factor
- * 0.85 + 0.30·(power/POWER_MAX) (soft 0.85, half 1.00, full 1.15). Total clamped to [0.75, 1.50].
- * Pure and monotone non-decreasing in both. P6c: the safe zone is a little stronger than before (0.85–1.00 → 0.92–1.08).
+ * inside the safe zone (0…SPIN_SAFE_MAX = 0.48) it rises linearly from 0.92 (centre) to 1.13 (safe edge); in the
+ * outer risk band (0.48…0.60) from 1.13 to 1.39; times the power factor 0.85 + 0.30·(power/POWER_MAX)
+ * (soft 0.85, half 1.00, full 1.15). Total clamped to [0.75, 1.50].
+ * Pure and monotone non-decreasing in both. P6d: the safe zone grew to 80 % of the disc; at the AI's ±0.25 offset
+ * the multiplier is unchanged from P6c (≈1.03).
  */
 export function spinEffect(norm: number, power: number): number {
   const n = Number.isFinite(norm) ? Math.max(0, norm) : 0
-  const region = n <= SPIN_SAFE_MAX ? 0.92 + 0.16 * (n / SPIN_SAFE_MAX) : n < 0.6 ? 1.08 + 0.27 * ((n - SPIN_SAFE_MAX) / (0.6 - SPIN_SAFE_MAX)) : 1.35
+  const region = n <= SPIN_SAFE_MAX ? 0.92 + 0.21 * (n / SPIN_SAFE_MAX) : n < 0.6 ? 1.13 + 0.26 * ((n - SPIN_SAFE_MAX) / (0.6 - SPIN_SAFE_MAX)) : 1.39
   const p = Number.isFinite(power) ? clamp(power / POWER_MAX, 0, 1) : 0
   return clamp(region * (0.85 + 0.3 * p), 0.75, 1.5)
 }

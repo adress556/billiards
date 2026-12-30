@@ -158,9 +158,9 @@ describe('recordShot: a snapshot at every event time', () => {
   it('pool break: every ball/cushion/pocket/land/offTable event has a snapshot with exactly its t, times strictly rise', () => {
     const g = newGame('8ball', 1, 0)
     const L = g.world.table.length
-    // the demo break (pinned: pockets balls)
-    const place = { x: -L / 4 - 0.05, y: -0.2 }
-    const { result, playback } = recordShot(g, { shot: { dir: { x: L / 4 - place.x, y: -place.y }, power: 8, a: 0, b: 0, elev: 0.087 }, place })
+    // the straight full-pull break (P6d: effective 14.4 m/s, pockets balls 12 and 11 on seed 1)
+    const place = { x: -L / 4 - 0.05, y: 0 }
+    const { result, playback } = recordShot(g, { shot: { dir: { x: 1, y: 0 }, power: 7.2, a: 0, b: 0, elev: 0.087 }, place })
     if (!result.ok) throw new Error('rejected')
     const times = playback!.snapshots.map((s) => s.t)
     for (let i = 1; i < times.length; i++) expect(times[i]!).toBeGreaterThan(times[i - 1]!)
@@ -185,11 +185,12 @@ describe('recordShot: a snapshot at every event time', () => {
     expect(cue(i).x).toBeGreaterThanOrEqual(cue(i - 1).x)
     expect(cue(i + 1).x).toBeGreaterThanOrEqual(cue(i).x - 1e-6)
     // at the first contact the cue ball touches ball 1 (the apex): centre distance ≈ 2R. The event time comes from
-    // the simulation substep, the snapshot blends the two 1 ms rows around it; across the contact impulse (11 m/s
-    // closing speed at the break, cue ball dropping from 11.3 to ≈ 4 m/s) that linear blend sits within the 1 ms
-    // row gap: 1.37 mm measured with the P6b friction (bound 3 mm, far below a ball radius).
+    // the simulation substep, the snapshot blends the two 1 ms rows around it; across the contact impulse (cue ball
+    // dropping from ≈ 14.4 m/s to ≈ 4 m/s at the break) that linear blend sits within the 1 ms row gap:
+    // 1.37 mm measured with the P6b friction, 3.69 mm with the P6d break speed 14.4 m/s (P6c 12.96 m/s: 3.3 mm).
+    // Bound 4 mm: far below a ball radius (28.6 mm).
     const other = s[i]!.balls.find((b) => b.id === first.b)!
-    expect(Math.abs(Math.hypot(cue(i).x - other.x, cue(i).y - other.y) - 2 * g.world.table.R)).toBeLessThan(3e-3)
+    expect(Math.abs(Math.hypot(cue(i).x - other.x, cue(i).y - other.y) - 2 * g.world.table.R)).toBeLessThan(4e-3)
   })
 })
 

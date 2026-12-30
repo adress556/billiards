@@ -1,4 +1,4 @@
-import { copyWorld, newGame, potsOf, rackPool, rackSnooker, respotPottedColours, rng, type Game, type GameKind, type PlayInput, type SimEvent, type World } from '../../../shared/game/index.ts'
+import { copyWorld, effectiveShot, newGame, potsOf, rackPool, rackSnooker, respotPottedColours, rng, type Game, type GameKind, type PlayInput, type SimEvent, type World } from '../../../shared/game/index.ts'
 import { makeTable, type Vec2 } from '../../../shared/sim/index.ts'
 import { Playback, recordTraining, type Snapshot } from '../playback.ts'
 import type { TrainInput } from '../sim/protocol.ts'
@@ -46,7 +46,12 @@ export class TrainingController {
   private running = false
   private placed: Vec2 | null = null
   private rest: Snapshot | null = null
-  private readonly history: World[] = []
+  /**
+   * Undo steps: the world before the stroke / move and the `game.shotNo` of that moment. The shot number is what
+   * `isEightBreak` reads, so a re-rack (a fresh frame's break) resets it to 0 and undo restores the old one: the
+   * first stroke after a rack / re-rack, or after undoing back to before the break, gets the 200 % break boost again.
+   */
+  private readonly history: { world: World; shotNo: number }[] = []
   /** The pots list at each undo step (alongside `history`): undo and re-rack take the ball return back with the table. */
   private readonly potHistory: PotStroke[][] = []
   private potList: PotStroke[] = []
@@ -81,6 +86,7 @@ export class TrainingController {
     this.history.length = 0
     this.potHistory.length = 0
     this.game = { ...game, world: copyWorld(game.world) }
+    this.strokes = game.shotNo
     this.potList = pots ? pots.map((p) => ({ ...p, ids: [...p.ids] })) : []
     this.rest = null
     this.emit()
@@ -142,9 +148,12 @@ export class TrainingController {
     if (this.cueGone() && !input.place) return { ok: false, reason: 'placementRequired' }
     this.running = true
     this.emit()
+    // the one shared stroke entry: a fresh 8-ball rack's first stroke (initial rack, re-rack or undo back to it) gets
+    // the ×2 break power here, exactly as `play` does for a match; every other stroke and snooker are unchanged
+    const played = effectiveShot(this.game, input.shot)
     let out: TrainResult
     try {
-      out = await this.runner.train(this.game.world, { shot: input.shot, place: input.place })
+      out = await this.runner.train(this.game.world, { shot: played, place: input.place })
     } catch (e) {
       this.running = false
       this.emit()
@@ -226,11 +235,12 @@ export class TrainingController {
   /** Back to the position before the last stroke or move; false when there is nothing to undo (or a stroke runs). */
   undo(): boolean {
     if (this.running) return false
-    const w = this.history.pop()
-    if (!w) return false
+    const h = this.history.pop()
+    if (!h) return false
     this.potList = this.potHistory.pop() ?? []
     this.last = null
-    this.game.world = w
+    this.game.world = h.world
+    this.game.shotNo = h.shotNo
     this.placed = null
     this.rest = null
     this.emit()
@@ -244,6 +254,8 @@ export class TrainingController {
     this.last = null
     this.racks++
     this.potList = []
+    // a fresh rack is a fresh frame: its first stroke is the break again (8-ball boost and short pull)
+    this.game.shotNo = 0
     const t = this.game.world.table
     this.game.world = { table: t, balls: this.game.kind === '8ball' ? rackPool(t, rng((this.seed + this.racks) >>> 0)) : rackSnooker(t) }
     this.racked()
@@ -268,7 +280,7 @@ export class TrainingController {
   }
 
   private remember(w: World): void {
-    this.history.push(w)
+    this.history.push({ world: w, shotNo: this.game.shotNo })
     this.potHistory.push(this.potList)
     if (this.history.length > UNDO_DEPTH) {
       this.history.shift()

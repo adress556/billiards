@@ -7,8 +7,8 @@ const SIN15 = (Math.sqrt(6) - Math.sqrt(2)) / 4
 const JAW_LEN = 0.05
 
 const SPEC = {
-  pool: { length: 2.54, width: 1.27, R: 0.028575, m: 0.17, muRoll: 0.014, corner: 0.116, middle: 0.13 },
-  snooker: { length: 3.569, width: 1.778, R: 0.02625, m: 0.142, muRoll: 0.011, corner: 0.089, middle: 0.105 },
+  pool: { length: 2.54, width: 1.27, R: 0.028575, m: 0.17, muRoll: 0.012, corner: 0.116, middle: 0.13 },
+  snooker: { length: 3.569, width: 1.778, R: 0.02625, m: 0.142, muRoll: 0.0095, corner: 0.089, middle: 0.105 },
 } as const
 
 /**
@@ -94,7 +94,7 @@ export function makeTable(kind: 'pool' | 'snooker', worn = false): Table {
 
   const physics: Physics = {
     g: 9.81,
-    muSlide: 0.26,
+    muSlide: 0.23,
     muRoll: s.muRoll,
     // spin about the vertical axis slows by 5·muSpin·g/(2R): 12.0 rad/s² (pool), 13.1 (snooker) — Alciatore measured
     // 10–17 rad/s² (TP B.2), his table of constants 5–15
@@ -104,10 +104,10 @@ export function makeTable(kind: 'pool' | 'snooker', worn = false): Table {
     muBall: 9.951e-3,
     muBallSlow: 0.108,
     muBallDecay: 1.088,
-    // cushion restitution tuned for the livelier ball feel (P6b: 0.90 instead of Mathavan's 0.98, friction 0.15):
-    // rebounds from a rail lose ~10 % of the normal speed, so a shot no longer runs forever off three rails
-    eCushion: 0.9,
-    muCushion: 0.15,
+    // cushion restitution tuned for the livelier ball feel (P6d: 0.94 with friction 0.14; P6b-P6c used 0.90 / 0.15,
+    // which braked a rolling ball too hard after a rail; the P6d roll/slide values slightly reduce the cloth drag)
+    eCushion: 0.94,
+    muCushion: 0.14,
     // contact height: pool cushions 63.5 % of the ball diameter (WPA), snooker 70 % (Mathavan: sin θ = 2/5)
     noseH: (kind === 'snooker' ? 0.7 : 0.635) * 2 * R,
   }

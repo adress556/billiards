@@ -66,8 +66,8 @@ export const SPRING_STROKE = 4 * SPRING
 export const SPRING_RETURN = SPRING / 2
 /** Into the stroke pose the camera never moves faster than this (m/s, peak): a long way (the overview) gets a slower spring. */
 export const STROKE_VMAX = 6
-/** The camera holds still this long (s) after the last ball rests, so the player sees where the balls stopped. */
-export const CAM_HOLD = 0.8
+/** The camera holds still this long (s) after the last ball rests, so the player sees where the balls stopped (P6d: 0.4). */
+export const CAM_HOLD = 0.4
 /** A box of moving balls over this share of the table's area: the stroke is framed by the tv overview instead. */
 export const OVERVIEW_SHARE = 0.6
 /** Free border round the box of moving balls in the stroke pose, per side, as a fraction of the image. */
