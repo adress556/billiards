@@ -13,12 +13,25 @@ export type BallTrack = {
 
 export type TrajectoryData = {
   tracks: BallTrack[]
+  /** First ball struck by the cue ball (id), or null when the cue hits no ball. */
+  firstHitId: number | null
   /** Stroke power percentage (0–100) this preview was simulated at. */
   powerPct: number
   /** True when the magnetic aim detent is currently locked onto a pocket line. */
   snapped?: boolean
   /** Live outcome assessment of the simulated stroke. */
   verdict: ShotVerdict
+}
+
+function firstHitOf(events: readonly SimEvent[]): number | null {
+  const firstBallEv = events.find((e) => e.type === 'ball' && (e.a === 0 || e.b === 0))
+  return firstBallEv ? (firstBallEv.a === 0 ? firstBallEv.b! : firstBallEv.a) : null
+}
+
+/** The tracks drawn in the normal aim guide (P6d.1): the cue ball and the first object ball it strikes. `full` = secret cheat, every ball. */
+export function guideTracks(trajectory: TrajectoryData, full = false): BallTrack[] {
+  if (full) return trajectory.tracks
+  return trajectory.tracks.filter((tr) => tr.cue || (trajectory.firstHitId !== null && tr.id === trajectory.firstHitId))
 }
 
 /** Minimum movement (m) between sampled points along a ball's path to keep polylines smooth yet compact. */
@@ -40,7 +53,7 @@ function assessVerdict(events: readonly SimEvent[], potted: ReadonlySet<number>,
   const scratch = potted.has(0)
   const offTable = events.some((e) => e.type === 'offTable')
   const firstBallEv = events.find((e) => e.type === 'ball' && (e.a === 0 || e.b === 0))
-  const firstHit = firstBallEv ? (firstBallEv.a === 0 ? firstBallEv.b! : firstBallEv.a) : null
+  const firstHit = firstHitOf(events)
   const legal = game ? legalTargetIds(game, training) : null
   const wrongFirst = !training && legal !== null && firstHit !== null && !legal.has(firstHit)
   const noHit = firstHit === null
@@ -155,5 +168,5 @@ export function computeTrajectory(
     })
   }
   const verdict = assessVerdict(events, potted, game, training, calledPocket)
-  return { tracks, powerPct, snapped, verdict }
+  return { tracks, firstHitId: firstHitOf(events), powerPct, snapped, verdict }
 }

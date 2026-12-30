@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeSnapTargets, MagneticSnap, SNAP_ENTER, SNAP_EXIT } from '../../client/src/aim/snap.ts'
-import { computeTrajectory } from '../../client/src/aim/trajectory.ts'
+import { computeTrajectory, guideTracks } from '../../client/src/aim/trajectory.ts'
 import { effectiveShot, newGame, play, rollMiscue, type Game } from '../../shared/game/index.ts'
 import { makeTable, rackPool, type World } from '../../shared/sim/index.ts'
 
@@ -21,6 +21,21 @@ describe('computeTrajectory', () => {
     // source world untouched
     expect(cue.p).toEqual(before)
     expect(cue.v).toEqual({ x: 0, y: 0 })
+  })
+
+  it('P6d.1 normal guide keeps cue ball and first struck object ball only; full cheat keeps every track', () => {
+    const table = makeTable('pool')
+    const balls = rackPool(table, () => 0)
+    const world: World = { table, balls }
+    const cue = balls.find((b) => b.id === 0)!
+    const traj = computeTrajectory(world, table, cue.p, { dir: { x: 1, y: 0 }, power: 7.2, a: 0, b: 0, elev: 0.087 }, 100)
+    expect(traj.firstHitId).not.toBeNull()
+    expect(traj.tracks.length).toBeGreaterThan(2)
+    const normal = guideTracks(traj)
+    expect(new Set(normal.map((t) => t.id))).toEqual(new Set([0, traj.firstHitId!]))
+    expect(normal.every((t) => t.cue || t.id === traj.firstHitId)).toBe(true)
+    expect(guideTracks(traj, true)).toBe(traj.tracks)
+    expect(guideTracks(traj, true).length).toBe(traj.tracks.length)
   })
 
   it('judges 8-ball pots against the called pocket (good only in called pocket, skull in any other pocket)', () => {
@@ -142,6 +157,8 @@ describe('P6d preview = real physics: computeTrajectory vs play on cut shots', (
             expect(firstBall, 'the cut shot must hit the object ball').toBeDefined()
             const objId = firstBall.a === 0 ? firstBall.b! : firstBall.a
             expect(objId).toBe(1)
+            expect(preview.firstHitId).toBe(objId)
+            expect(guideTracks(preview).map((tr) => tr.id).sort()).toEqual([0, objId].sort())
 
             const cueTrack = preview.tracks.find((tr) => tr.cue)!
             expect(cueTrack).toBeDefined()

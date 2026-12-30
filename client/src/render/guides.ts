@@ -5,6 +5,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type { Vec2 } from '../../../shared/sim/index.ts'
 import type { GuideLines } from '../aim/predict.ts'
 import type { TrajectoryData } from '../aim/trajectory.ts'
+import { guideTracks } from '../aim/trajectory.ts'
 import type { GuideLevel } from '../params.ts'
 import { ballLook } from './balls.ts'
 
@@ -46,6 +47,7 @@ export class GuideLayer {
   private readonly mats: LineMaterial[]
   private shown: GuideData | null = null
   private shownTraj: TrajectoryData | null = null
+  private showAll = false
   private level: GuideLevel = 'ghost'
   private readonly q = new Quaternion()
   private ratio = 1
@@ -113,15 +115,16 @@ export class GuideLayer {
     }
   }
 
-  /** Shows the guides for `data` at `level` (or full `trajectory` when active); rebuilds only on change. */
-  set(data: GuideData | null, level: GuideLevel, trajectory: TrajectoryData | null = null): void {
+  /** Shows the guides for `data` at `level`, and the physics trajectory preview; `showAll` (the secret cheat) draws every ball's track, otherwise only the cue ball and the first object ball hit. */
+  set(data: GuideData | null, level: GuideLevel, trajectory: TrajectoryData | null = null, showAll = false): void {
     const hasTraj = trajectory !== null && trajectory.tracks.length > 0
     const on = hasTraj || (data !== null && level !== 'off')
     this.group.visible = on
     if (!on) return
-    if (data === this.shown && level === this.level && trajectory === this.shownTraj) return
+    if (data === this.shown && level === this.level && trajectory === this.shownTraj && showAll === this.showAll) return
     this.shown = data
     this.shownTraj = trajectory
+    this.showAll = showAll
     this.level = level
     if (hasTraj) {
       // post-contact the simulated tracks are authoritative: the geometric object / after lines stay hidden, but the
@@ -168,14 +171,14 @@ export class GuideLayer {
           dst.push(cx + Math.cos(a0) * rad, LIFT + 0.0005, -(cy + Math.sin(a0) * rad), cx + Math.cos(a1) * rad, LIFT + 0.0005, -(cy + Math.sin(a1) * rad))
         }
       }
-      for (const tr of trajectory.tracks) {
+      for (const tr of guideTracks(trajectory, showAll)) {
         const line = this.trajTracks[tr.id]
         if (line) {
           const mat = line.material as LineMaterial
-          const w = tr.cue ? 1.5 : tr.potted ? 2.6 : 2.0
+          const w = tr.cue ? 1.8 : tr.potted ? 2.6 : 2.0
           mat.userData.width = w
           mat.linewidth = w * this.ratio
-          mat.opacity = tr.cue ? (tr.potted ? 0.55 : 0.32) : tr.potted ? 0.96 : 0.82
+          mat.opacity = tr.cue ? (tr.potted ? 0.62 : 0.52) : tr.potted ? 0.96 : 0.82
           this.fillTrack(line, tr.points, this.trajDashed[tr.id] ?? false)
         }
         if (tr.points.length >= 2) {

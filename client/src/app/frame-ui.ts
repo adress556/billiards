@@ -43,13 +43,15 @@ export function frameUi(d: FrameUiDeps, ts: TableScene, s: Session, time: number
   const replaying = s.replaying
   const busy = s.striking || playing
   // P6d: the physics preview (one deterministic simulation, the same shot as `play`) shows for every normal aim and
-  // pull, unless the guides are switched off entirely (key G, level 'off'); the computer's turn keeps none
+  // pull, unless the guides are switched off entirely (key G, level 'off'); the computer's turn keeps none.
+  // P6d.1: by default only the cue ball and the first struck object ball are drawn; the secret cheat shows every track.
   const level = d.guideLevel()
   const traj = !d.fixedView && level !== 'off' && !s.aiOwns() ? s.trajectory() : null
-  ts.guides.set(d.fixedView ? null : s.guide(), level, traj)
+  const cheat = d.cheat?.() === true
+  ts.guides.set(d.fixedView ? null : s.guide(), level, traj, cheat)
   ts.guides.update(d.camera)
-  // the verdict / potted card stays the secret cheat preview's overlay (key X+C / swipe): the lines now always show
-  d.trajOverlay?.update(s.kind, d.hudHidden || d.menuUp() || !d.cheat?.() ? null : traj)
+  // the verdict / potted card stays the secret cheat preview's overlay (key X+C / swipe)
+  d.trajOverlay?.update(s.kind, d.hudHidden || d.menuUp() || !cheat ? null : traj)
   const mk = d.fixedView ? null : s.marker()
   ts.marker.show(mk?.p ?? null, mk?.state)
   ts.marker.setZone(mk?.zone ?? null)
