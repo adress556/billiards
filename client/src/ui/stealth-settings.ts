@@ -1,4 +1,5 @@
 import { t, type Key } from '../i18n.ts'
+import { isWindowsShell } from '../shell.ts'
 import {
   loadStealthConfig,
   saveStealthConfig,
@@ -72,7 +73,9 @@ export function stealthSettingsDialog(onChange?: (cfg: StealthConfig) => void): 
     stage.classList.toggle('portrait', id === 'lens')
     const base = `./help/fb-${id}`
     video.poster = `${base}.jpg`
-    if (!video.src.endsWith(`/help/fb-${id}.mp4`)) {
+    // P7a: the Windows shell ships no help videos (the extraResources copy excludes help/*.mp4), so the clip shows
+    // the still poster and never requests a .mp4 (which would 404 under app://)
+    if (!isWindowsShell() && !video.src.endsWith(`/help/fb-${id}.mp4`)) {
       video.src = `${base}.mp4`
       video.load()
     }

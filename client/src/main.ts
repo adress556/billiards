@@ -68,7 +68,11 @@ canvas.setAttribute('aria-label', t('page.table'))
 const loading = loadingScreen(document.getElementById('loading')!)
 const params = new URLSearchParams(location.search)
 const isNativeApp = params.get('native') === '1'
+// P7a: the Windows Electron shell (`?shell=win`) is a desktop window, not the Android Compose shell: it never gets the
+// native-app class (which hides the HUD for the Compose overlay), keeps the in-page UI and plays the game normally
+const isShell = params.get('shell') === 'win'
 if (isNativeApp) document.documentElement.classList.add('native-app')
+// P7a: the Android Compose bridge is only driven by the native app; the Windows shell keeps the page self-contained
 let nativePaused = false
 // debug &nolegal=1 (the e2e counter): Datenschutz and Impressum navigate to their pages instead of opening as dialogs
 setLegalIntercept(!(params.get('debug') === '1' && params.get('nolegal') === '1'))
@@ -189,7 +193,8 @@ const showToast = () => {
 const padHold = params.get('debug') === '1' && params.get('padhold') === '1'
 const pwa = createPwa({
   win: window,
-  register: !isNativeApp && import.meta.env.PROD && !(params.get('debug') === '1' && params.get('nosw') === '1'),
+  // P7a: the Electron shell never registers a service worker (app:// has no SW scope and old caches would fight the protocol)
+  register: !isNativeApp && !isShell && import.meta.env.PROD && !(params.get('debug') === '1' && params.get('nosw') === '1'),
   quiet: () =>
     pointersDown === 0 && !host.session.pulling && !host.session.striking && !host.session.playing() && !host.session.aiOwns(),
   onUpdate: showToast,
@@ -321,8 +326,8 @@ let autoTour = false
 function openTour(): void {
   if (topModal()?.classList.contains('tour-dialog')) return
   const p = padState?.()
-  // the tour videos are German only: the Chinese UI opens the written guide instead
-  if (currentLang() === 'zh') {
+  // P7a: the Windows shell ships without the help videos, so it always opens the written guide (not only in the Chinese UI)
+  if (isShell || currentLang() === 'zh') {
     guideDialog(() => padState?.().vendor ?? 'xbox')
     return
   }

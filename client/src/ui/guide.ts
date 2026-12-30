@@ -1,4 +1,5 @@
 import { currentLang, t, type Lang } from '../i18n.ts'
+import { isWindowsShell } from '../shell.ts'
 import type { PadVendor } from '../input/pad-nav.ts'
 import { openModal, type Modal } from './dialogs.ts'
 import { padLabels } from './hint.ts'
@@ -506,8 +507,9 @@ export function guideDialog(vendor: () => PadVendor = () => 'xbox', lang: Lang =
   const body = document.createElement('div')
   body.className = 'guide'
   // the controls as short videos, first: most questions are „how do I strike?“
-  // the videos are German only, so the entry is hidden in the Chinese UI
-  if (tour && lang !== 'zh') {
+  // the videos are German only, so the entry is hidden in the Chinese UI — and the P7a Windows shell ships no
+  // videos at all, so it hides the entry in every language
+  if (tour && !isWindowsShell() && lang !== 'zh') {
     const b = document.createElement('button')
     b.type = 'button'
     b.id = 'guide-tour'

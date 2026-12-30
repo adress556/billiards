@@ -1,0 +1,34 @@
+appId: io.github.adress556.billiards
+productName: 3D台球
+executableName: 3D-Billiards
+icon: client/public/icon-512.png
+directories:
+  output: release
+  buildResources: build
+files:
+  - electron/**/*
+  - package.json
+  - '!node_modules/**'
+npmRebuild: false
+asar: true
+extraResources:
+  - from: dist
+    to: app-dist
+    filter:
+      - '**/*'
+      - '!help/*.mp4'
+win:
+  target:
+    - nsis
+    - portable
+nsis:
+  artifactName: 3D-Billiards-Setup-${version}-${arch}.${ext}
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 3D台球
+  deleteAppDataOnUninstall: false
+portable:
+  artifactName: 3D-Billiards-Portable-${version}-${arch}.${ext}

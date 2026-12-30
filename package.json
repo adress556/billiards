@@ -4,6 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "test": "vitest run",
     "test:ai": "AI_BALANCE=1 vitest run tests/ai",
@@ -22,13 +23,17 @@
     "audio": "node e2e/audio.mjs",
     "build:ai": "vite build -c vite.ai.config.ts",
     "ai:bench": "npm run build:ai && node e2e/ai-bench.mjs",
-    "ai:determinism": "npm run build:ai && node e2e/ai-determinism.mjs"
+    "ai:determinism": "npm run build:ai && node e2e/ai-determinism.mjs",
+    "electron:dev": "npm run build && electron .",
+    "dist:win": "npm run build && electron-builder --win nsis portable --x64 --publish never"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22",
     "@types/three": "^0.187.0",
     "@types/ws": "^8.18.2",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
     "playwright-core": "^1.65.1",
     "three": "^0.187.0",
     "typescript": "^7",
