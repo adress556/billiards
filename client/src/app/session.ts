@@ -3,7 +3,7 @@ import { cueLaunchDir, type SimEvent, type Table, type Vec2 } from '../../../sha
 import { effectivePower, effectiveShot, gameHash, isEightBreak, legalTargetBalls, needsCall, needsNomination, rollMiscue, type EightRules, type Game, type GameKind, type PlayInput, type PlayResult, type Player, type PotEntry } from '../../../shared/game/index.ts'
 import type { AiLevel } from '../../../shared/ai/index.ts'
 import { AiTurn, MIN_THINK, type AiAction, type AiThinker } from '../game/ai-turn.ts'
-import { guideLines, shotContact, type Contact, type GuideLenSetting } from '../aim/predict.ts'
+import { guideBounds, guideLines, shotContact, type Contact, type GuideLenSetting } from '../aim/predict.ts'
 import { computeHazardZones, computeSnapTargets, MagneticSnap, type HazardZone, type SnapTarget } from '../aim/snap.ts'
 import { computeTrajectory, type TrajectoryData } from '../aim/trajectory.ts'
 import type { GuideData } from '../render/guides.ts'
@@ -358,7 +358,12 @@ export function createSession(d: SessionDeps) {
     contact = c
     const pw = Math.min(1, Math.max(0.25, previewPower / POWER_MAX))
     const preset = d.guideLen?.() ?? 'default'
-    guide = { from: { x: p.x, y: p.y }, lines: guideLines(p, c, launch, 3, { table, b: s.b, power: pw, preset }), ghost: c?.kind === 'ball' ? c.ghost : null }
+    guide = {
+      from: { x: p.x, y: p.y },
+      lines: guideLines(p, c, launch, 3, { table, b: s.b, power: pw, preset }),
+      ghost: c?.kind === 'ball' ? c.ghost : null,
+      bounds: guideBounds(table),
+    }
     if (aim.blocked && !wasBlocked && canAim()) d.note('cueBlocked')
     // what the aim camera keeps clear of the HUD: the ghost ball and the object ball (debug &oldaim=1: the old fixed pose)
     rig.aim(p, s.dir, s.elev, d.oldAim ? undefined : c?.kind === 'ball' ? [c.ghost, c.ball] : [])

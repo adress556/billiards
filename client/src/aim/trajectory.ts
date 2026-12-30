@@ -1,6 +1,7 @@
 import type { Game } from '../../../shared/game/index.ts'
 import { simulate, strikeCue, type Ball, type Shot, type SimEvent, type Table, type Vec2, type World } from '../../../shared/sim/index.ts'
 import { legalTargetIds } from './snap.ts'
+import { clipToPlayable, type GuideBounds, type GuideLines } from './predict.ts'
 
 export type ShotVerdict = 'good' | 'foul' | 'skull' | 'neutral'
 
@@ -28,10 +29,84 @@ function firstHitOf(events: readonly SimEvent[]): number | null {
   return firstBallEv ? (firstBallEv.a === 0 ? firstBallEv.b! : firstBallEv.a) : null
 }
 
-/** The tracks drawn in the normal aim guide (P6d.1): the cue ball and the first object ball it strikes. `full` = secret cheat, every ball. */
-export function guideTracks(trajectory: TrajectoryData, full = false): BallTrack[] {
-  if (full) return trajectory.tracks
-  return trajectory.tracks.filter((tr) => tr.cue || (trajectory.firstHitId !== null && tr.id === trajectory.firstHitId))
+function nearestIndex(points: readonly Vec2[], target: Vec2): number {
+  let best = 0
+  let bestD = Infinity
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i]!
+    const dx = p.x - target.x
+    const dy = p.y - target.y
+    const d = dx * dx + dy * dy
+    if (d < bestD) {
+      bestD = d
+      best = i
+    }
+  }
+  return best
+}
+
+/** First unit direction leaving `points[from]` after at least `minDist` metres (null: the ball stays there). */
+function leavingDir(points: readonly Vec2[], from: number, minDist: number): Vec2 | null {
+  const p0 = points[from]
+  if (!p0) return null
+  const min2 = minDist * minDist
+  for (let i = from + 1; i < points.length; i++) {
+    const p = points[i]!
+    const dx = p.x - p0.x
+    const dy = p.y - p0.y
+    const d2 = dx * dx + dy * dy
+    if (d2 >= min2) {
+      const l = Math.sqrt(d2)
+      return { x: dx / l, y: dy / l }
+    }
+  }
+  return null
+}
+
+/**
+ * Refines the classic short guide lines with the simulated stroke (P6d.2): the pre-contact aim line stays the exact
+ * `shotContact` path, while the object-ball direction, the cue ball's after-contact direction and a cushion rebound
+ * take their *direction* from the deterministic simulation, keeping the classic preset lengths, clipped to the cloth.
+ * Only a short straight segment per line is shown (the rough route, not the full multi-cushion track); no curve is
+ * sampled and no per-ball colours are involved.
+ */
+export function refineGuideLines(lines: GuideLines, trajectory: TrajectoryData, bounds?: GuideBounds): GuideLines {
+  const cue = trajectory.tracks.find((tr) => tr.cue)
+  const clip = (start: Vec2, dir: Vec2, len: number): Vec2 => {
+    const vec = { x: dir.x * len, y: dir.y * len }
+    return bounds ? clipToPlayable(start, vec, bounds) : vec
+  }
+  if (trajectory.firstHitId !== null) {
+    const obj = trajectory.tracks.find((tr) => tr.id === trajectory.firstHitId)
+    const ghost = lines.cuePath[lines.cuePath.length - 1]!
+    let objectDir = lines.objectDir
+    let cueAfter = lines.cueAfter
+    if (obj && obj.points.length >= 2 && objectDir) {
+      const dir = leavingDir(obj.points, 0, 0.002)
+      if (dir) objectDir = clip(obj.points[0]!, dir, Math.hypot(objectDir.x, objectDir.y))
+    }
+    if (cue && cue.points.length >= 2 && obj && obj.points.length >= 1) {
+      // the sampled cue point nearest the object ball's start is the contact; its next distinct move is the rebound
+      const ci = nearestIndex(cue.points, obj.points[0]!)
+      const dir = leavingDir(cue.points, ci, 0.008)
+      if (cueAfter) {
+        if (dir) cueAfter = clip(ghost, dir, Math.hypot(cueAfter.x, cueAfter.y))
+        else cueAfter = undefined // the simulation has the cue ball stop at contact (full-ball stun)
+      }
+    }
+    return cueAfter ? { cuePath: lines.cuePath, objectDir, cueAfter } : { cuePath: lines.cuePath, objectDir }
+  }
+  if (cue && cue.points.length >= 2 && lines.cuePath.length >= 3) {
+    const g = lines.cuePath[1]!
+    const end = lines.cuePath[2]!
+    const len = Math.hypot(end.x - g.x, end.y - g.y)
+    const dir = leavingDir(cue.points, nearestIndex(cue.points, g), 0.008)
+    if (dir && len > 0) {
+      const vec = clip(g, dir, len)
+      return { cuePath: [lines.cuePath[0]!, g, { x: g.x + vec.x, y: g.y + vec.y }] }
+    }
+  }
+  return lines
 }
 
 /** Minimum movement (m) between sampled points along a ball's path to keep polylines smooth yet compact. */

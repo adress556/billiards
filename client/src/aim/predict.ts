@@ -241,13 +241,16 @@ export type GuideOpts = {
   lengths?: Partial<GuideLengths>
 }
 
+/** Half extents of the playable rectangle for a ball centre (kept one ball radius inside the rails). */
+export type GuideBounds = { hx: number; hy: number }
+
 /** The playable rectangle of a table for the guide's end points (ball centres stay this far inside the rails). */
-function playable(table: Pick<Table, 'length' | 'width' | 'R'>): { hx: number; hy: number } {
+export function guideBounds(table: Pick<Table, 'length' | 'width' | 'R'>): GuideBounds {
   return { hx: Math.max(0, table.length / 2 - table.R), hy: Math.max(0, table.width / 2 - table.R) }
 }
 
 /** Shortens `vec` (from `start`) so that its end stays inside the playable rectangle (a line never runs through a rail). */
-function clipToCloth(start: Vec2, vec: Vec2, box: { hx: number; hy: number }): Vec2 {
+export function clipToPlayable(start: Vec2, vec: Vec2, box: GuideBounds): Vec2 {
   let k = 1
   const lim = (p: number, d: number, h: number) => {
     if (d > 1e-12) k = Math.min(k, (h - p) / d)
@@ -275,8 +278,8 @@ export function guideLines(from: Vec2, contact: Contact | null, dir: Vec2, far =
     if (override !== undefined && Number.isFinite(override) && override > 0) return override
     return presetLens[key]
   }
-  const box = opts.table ? playable(opts.table) : null
-  const fit = (start: Vec2, vec: Vec2): Vec2 => (box ? clipToCloth(start, vec, box) : vec)
+  const box = opts.table ? guideBounds(opts.table) : null
+  const fit = (start: Vec2, vec: Vec2): Vec2 => (box ? clipToPlayable(start, vec, box) : vec)
   if (!contact) {
     // free line: the default scales `far` with the snooker table like before; a long preset takes at least its target;
     // an explicit `lengths.far` overrides the preset (like object/cueAfter/bounce do)
