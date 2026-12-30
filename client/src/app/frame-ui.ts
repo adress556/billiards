@@ -42,17 +42,13 @@ export function frameUi(d: FrameUiDeps, ts: TableScene, s: Session, time: number
   const playing = s.playing()
   const replaying = s.replaying
   const busy = s.striking || playing
-  // P6d: the physics preview (one deterministic simulation, the same shot as `play`) shows for every normal aim and
-  // pull, unless the guides are switched off entirely (key G, level 'off'); the computer's turn keeps none.
-  // P6d.2: the guides stay the classic short lines; the simulated stroke only refines their directions (no full
-  // trajectories or per-ball colours). The secret cheat keeps the verdict / potted card overlay.
+  // the guides are the classic geometric lines (cue path, ghost ball, object and cue-after short lines); the secret
+  // cheat still gets the simulated trajectory for its verdict overlay only, never on the normal guide
   const level = d.guideLevel()
-  const traj = !d.fixedView && level !== 'off' && !s.aiOwns() ? s.trajectory() : null
-  const cheat = d.cheat?.() === true
-  ts.guides.set(d.fixedView ? null : s.guide(), level, traj)
+  const traj = !d.fixedView && d.cheat?.() === true && !s.aiOwns() ? s.trajectory() : null
+  ts.guides.set(d.fixedView ? null : s.guide(), level)
   ts.guides.update(d.camera)
-  // the verdict / potted card stays the secret cheat preview's overlay (key X+C / swipe)
-  d.trajOverlay?.update(s.kind, d.hudHidden || d.menuUp() || !cheat ? null : traj)
+  d.trajOverlay?.update(s.kind, d.hudHidden || d.menuUp() ? null : traj)
   const mk = d.fixedView ? null : s.marker()
   ts.marker.show(mk?.p ?? null, mk?.state)
   ts.marker.setZone(mk?.zone ?? null)

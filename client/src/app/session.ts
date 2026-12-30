@@ -3,7 +3,7 @@ import { cueLaunchDir, type SimEvent, type Table, type Vec2 } from '../../../sha
 import { effectivePower, effectiveShot, gameHash, isEightBreak, legalTargetBalls, needsCall, needsNomination, rollMiscue, type EightRules, type Game, type GameKind, type PlayInput, type PlayResult, type Player, type PotEntry } from '../../../shared/game/index.ts'
 import type { AiLevel } from '../../../shared/ai/index.ts'
 import { AiTurn, MIN_THINK, type AiAction, type AiThinker } from '../game/ai-turn.ts'
-import { guideBounds, guideLines, shotContact, type Contact, type GuideLenSetting } from '../aim/predict.ts'
+import { guideLines, shotContact, type Contact, type GuideLenSetting } from '../aim/predict.ts'
 import { computeHazardZones, computeSnapTargets, MagneticSnap, type HazardZone, type SnapTarget } from '../aim/snap.ts'
 import { computeTrajectory, type TrajectoryData } from '../aim/trajectory.ts'
 import type { GuideData } from '../render/guides.ts'
@@ -358,12 +358,7 @@ export function createSession(d: SessionDeps) {
     contact = c
     const pw = Math.min(1, Math.max(0.25, previewPower / POWER_MAX))
     const preset = d.guideLen?.() ?? 'default'
-    guide = {
-      from: { x: p.x, y: p.y },
-      lines: guideLines(p, c, launch, 3, { table, b: s.b, power: pw, preset }),
-      ghost: c?.kind === 'ball' ? c.ghost : null,
-      bounds: guideBounds(table),
-    }
+    guide = { from: { x: p.x, y: p.y }, lines: guideLines(p, c, launch, 3, { table, b: s.b, power: pw, preset }), ghost: c?.kind === 'ball' ? c.ghost : null }
     if (aim.blocked && !wasBlocked && canAim()) d.note('cueBlocked')
     // what the aim camera keeps clear of the HUD: the ghost ball and the object ball (debug &oldaim=1: the old fixed pose)
     rig.aim(p, s.dir, s.elev, d.oldAim ? undefined : c?.kind === 'ball' ? [c.ghost, c.ball] : [])
@@ -578,7 +573,7 @@ export function createSession(d: SessionDeps) {
   function startReplay(): boolean {
     const l = last()
     if (!l || !canReplay()) return false
-    replay = new Replay(l.playback, reduced() ? null : l.slow, l.fast)
+    replay = new Replay(l.playback, reduced() ? null : l.slow)
     lastPos.clear()
     rig.unhold()
     snap = replay.snapshot()
@@ -1436,12 +1431,11 @@ export function createSession(d: SessionDeps) {
         lastPosT = 0 // the playback clock starts again: the tv lean's speed is measured from here
         strikes++
         // the camera the player chose stays: the aim camera frames the stroke (set when its result came), tv follows
-        // the balls, top stays; it holds once the balls rest. P6d: the live playback has no slow motion (the replay
-        // keeps it) and speeds up its quiet tail (`PlayClock.fastFrom`: only the clock, never the simulation).
-        // Debug &oldcam=1: the old stroke pose (cue start and first object ball, set only now)
+        // the balls, top stays; it holds once the balls rest. Live playback runs at a steady 1× clock (no slow
+        // motion, no speed-up intervals); Replay keeps its slow window. Debug &oldcam=1: the old stroke pose
         if (d.oldCam && strokeAim) rig.stroke(strokeAim.from, strokeAim.to)
         holdArmed = !d.oldCam
-        playClock = new PlayClock(null, reduced(), shots.lastShot?.fast ?? null)
+        playClock = new PlayClock(null, reduced())
         changed()
       }
       const pb = demoPlayback ?? shots.playback

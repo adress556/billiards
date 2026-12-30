@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeSnapTargets, MagneticSnap, SNAP_ENTER, SNAP_EXIT } from '../../client/src/aim/snap.ts'
-import { computeTrajectory, refineGuideLines } from '../../client/src/aim/trajectory.ts'
-import { guideBounds, guideLines, shotContact } from '../../client/src/aim/predict.ts'
+import { computeTrajectory } from '../../client/src/aim/trajectory.ts'
 import { effectiveShot, newGame, play, rollMiscue, type Game } from '../../shared/game/index.ts'
 import { makeTable, rackPool, type World } from '../../shared/sim/index.ts'
 
@@ -22,29 +21,6 @@ describe('computeTrajectory', () => {
     // source world untouched
     expect(cue.p).toEqual(before)
     expect(cue.v).toEqual({ x: 0, y: 0 })
-  })
-
-  it('P6d.2 refineGuideLines keeps the classic short lines and aligns their direction with the simulated stroke', () => {
-    const table = makeTable('pool')
-    const balls = rackPool(table, () => 0)
-    const world: World = { table, balls }
-    const cue = balls.find((b) => b.id === 0)!
-    const shot = { dir: { x: 1, y: 0 }, power: 7.2, a: 0, b: 0, elev: 0.087 }
-    const traj = computeTrajectory(world, table, cue.p, shot, 100)
-    expect(traj.firstHitId).not.toBeNull()
-    const contact = shotContact(world, table, shot, cue.p)
-    const base = guideLines(cue.p, contact, shot.dir, 3, { table, b: 0, power: 1 })
-    const refined = refineGuideLines(base, traj, guideBounds(table))
-    expect(refined.cuePath).toBe(base.cuePath)
-    expect(refined.objectDir).toBeDefined()
-    const obj = traj.tracks.find((t) => t.id === traj.firstHitId)!
-    const dx = obj.points[1]!.x - obj.points[0]!.x
-    const dy = obj.points[1]!.y - obj.points[0]!.y
-    const l = Math.hypot(dx, dy)
-    const ro = refined.objectDir!
-    const rl = Math.hypot(ro.x, ro.y)
-    expect((ro.x * dx + ro.y * dy) / (rl * l)).toBeGreaterThan(0.999)
-    expect(Object.keys(refined).sort()).toEqual(['cuePath', 'objectDir']) // full-ball stun: no cue-after line
   })
 
   it('judges 8-ball pots against the called pocket (good only in called pocket, skull in any other pocket)', () => {
@@ -167,11 +143,6 @@ describe('P6d preview = real physics: computeTrajectory vs play on cut shots', (
             const objId = firstBall.a === 0 ? firstBall.b! : firstBall.a
             expect(objId).toBe(1)
             expect(preview.firstHitId).toBe(objId)
-            // the refined guide stays short (no full track) and points along the simulated object path
-            const contact = shotContact(g.world, g.world.table, shot, cue)
-            const baseGuide = guideLines(cue, contact, eff.dir, 3, { table: g.world.table, b: eff.b, power: eff.power / 8 })
-            const refined = refineGuideLines(baseGuide, preview, guideBounds(g.world.table))
-            expect(refined.cuePath.length).toBeLessThanOrEqual(3)
 
             const cueTrack = preview.tracks.find((tr) => tr.cue)!
             expect(cueTrack).toBeDefined()

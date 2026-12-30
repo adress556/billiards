@@ -18,7 +18,7 @@ import {
 import type { Vec2 } from '../../../shared/sim/index.ts'
 import { Playback, recordSnaps, type Snapshot } from '../playback.ts'
 import { placeOk, restBalls } from './placement.ts'
-import { isClose, slowWindow, stopTime, tailFastIntervals, type FastInterval, type Moment, type SlowWindow } from './replay.ts'
+import { isClose, slowWindow, stopTime, type Moment, type SlowWindow } from './replay.ts'
 import { returnFacts } from './return-order.ts'
 import { PotLog, potsOf } from './tray.ts'
 import type { PotEntry, Shot } from '../../../shared/game/index.ts'
@@ -73,14 +73,13 @@ const RERACK = RERACK_OPTIONS
 /** Seconds the end of a shot stays as it was before the rest position (with a cue ball in hand) is shown (P6d: 0.18). */
 export const SETTLE_AFTER = 0.18
 
-/** The last stroke, kept for its replay: its playback, its close moment, the slow motion planned round it, if any,
- * and the time from which the quiet tail of the playback may run faster (`tailFastIntervals`). */
-export type LastShot = { playback: Playback; close: Moment | null; slow: SlowWindow | null; fast: FastInterval[] | null }
+/** The last stroke, kept for its replay: its playback, its close moment and the slow motion planned round it, if any. */
+export type LastShot = { playback: Playback; close: Moment | null; slow: SlowWindow | null }
 
-/** The last shot of a stroke's answer: the playback, the first close moment, its slow window and the tail speed-up time. */
+/** The last shot of a stroke's answer: the playback, the first close moment and its slow window (see replay.ts). */
 export function lastShotOf(playback: Playback, events: Parameters<typeof isClose>[0], world: Parameters<typeof isClose>[1]): LastShot {
   const close = isClose(events, world, (id) => stopTime(playback.snapshots, id))
-  return { playback, close, slow: slowWindow(close, playback), fast: tailFastIntervals(playback, world.table) }
+  return { playback, close, slow: slowWindow(close, playback) }
 }
 
 /**

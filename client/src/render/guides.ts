@@ -3,8 +3,7 @@ import { Line2 } from 'three/examples/jsm/lines/Line2.js'
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type { Vec2 } from '../../../shared/sim/index.ts'
-import type { GuideBounds, GuideLines } from '../aim/predict.ts'
-import { refineGuideLines, type TrajectoryData } from '../aim/trajectory.ts'
+import type { GuideLines } from '../aim/predict.ts'
 import type { GuideLevel } from '../params.ts'
 
 /**
@@ -12,13 +11,12 @@ import type { GuideLevel } from '../params.ts'
  * cue ball's short directions after the hit, the bounce off a cushion. Thin screen-space lines (Line2, a fixed pixel
  * width at every pixel ratio), lying just above the cloth so balls hide them; the ghost ball is a footprint ring on
  * the cloth and a camera-facing rim ring at the ball's height (no fill: nothing is hidden behind it). Their colours are
- * the club's (warm lamp white, a soft cyan for the object ball); no per-ball colours or full-table paths (P6d.2).
- * The short directions are refined from the deterministic stroke simulation when available. Rebuilt only when the
- * guide data change.
+ * the club's (warm lamp white, a soft cyan for the object ball), only the classic short lines (P6d.3: no trajectory
+ * simulation, no per-ball colours and no full-table paths). Rebuilt only when the guide data change.
  */
 
 /** What the session computes whenever the aim or the balls change. */
-export type GuideData = { from: Vec2; lines: GuideLines; ghost: Vec2 | null; bounds?: GuideBounds }
+export type GuideData = { from: Vec2; lines: GuideLines; ghost: Vec2 | null }
 
 /** Lift over the cloth (m): above the cloth, below any ball. */
 const LIFT = 0.0015
@@ -35,7 +33,6 @@ export class GuideLayer {
   private readonly rim: Line2
   private readonly mats: LineMaterial[]
   private shown: GuideData | null = null
-  private shownTraj: TrajectoryData | null = null
   private level: GuideLevel = 'ghost'
   private readonly q = new Quaternion()
   private ratio = 1
@@ -89,18 +86,16 @@ export class GuideLayer {
     }
   }
 
-  /** Shows the classic short guides for `data` at `level`; `trajectory` refines the directions (same simple style). */
-  set(data: GuideData | null, level: GuideLevel, trajectory: TrajectoryData | null = null): void {
+  /** Shows the classic short guides for `data` at `level`. */
+  set(data: GuideData | null, level: GuideLevel): void {
     const on = data !== null && level !== 'off'
     this.group.visible = on
     if (!on) return
-    if (data === this.shown && level === this.level && trajectory === this.shownTraj) return
+    if (data === this.shown && level === this.level) return
     this.shown = data
-    this.shownTraj = trajectory
     this.level = level
     const R = this.R
-    const { ghost } = data
-    const lines = trajectory ? refineGuideLines(data.lines, trajectory, data.bounds) : data.lines
+    const { lines, ghost } = data
     this.fill(this.path, lines.cuePath.flatMap((p) => [p.x, LIFT, -p.y]))
     const full = level === 'ghost' && ghost !== null
     const o = lines.objectDir
