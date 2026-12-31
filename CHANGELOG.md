@@ -6,19 +6,16 @@ All notable changes to Billard are listed here. The format follows [Keep a Chang
 
 ### Added
 - Railway deployment config (`railway.json`, Railpack) and an `npm start` script, with Node 22 pinned in `engines`.
-- The public room server reads Railway's injected `PORT` and binds `0.0.0.0`; `TRUST_PROXY=1` keeps client IPs from `X-Forwarded-For`.
-
-### Changed
-- Public-hosting guide now targets Railway, which can deploy without a credit card; the Render blueprint was removed because Render asks for card verification even on Free.
+- Public-hosting readiness: `/healthz` for platform health checks and `X-Forwarded-For` client addresses behind a loopback/private proxy when `TRUST_PROXY=1`.
+- The public room server reads the host's injected `PORT` and binds `0.0.0.0`.
 
 ## [1.33.0] - 2026-12-31
 
 ### Added
-- 公网托管准备 (public-hosting readiness): `render.yaml` deploys the same room server as a free Render Web Service, so the static GitHub Pages build can connect with `?ws=wss://<service>.onrender.com/ws` from different networks (for example two phones on mobile data).
 - `/healthz` returns a `no-store` 200 `ok` for hosting-platform health checks without touching room state.
 
 ### Changed
-- Behind `TRUST_PROXY=1`, the client address now also comes from the first `X-Forwarded-For` entry when the connection is from a loopback or private proxy address (Render, Docker, LAN), while public peers still cannot spoof it.
+- Behind `TRUST_PROXY=1`, the client address now also comes from the first `X-Forwarded-For` entry when the connection is from a loopback or private proxy address (Railway, Docker, LAN), while public peers still cannot spoof it.
 
 ## [1.32.0] - 2026-12-31
 
