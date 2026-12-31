@@ -218,6 +218,8 @@ function goOnline(intent: { intent: 'create'; kind: GameKind; eightRules?: Eight
     // a new frame, or a resumed one (a reload in a room: `state` without `start`)
     if (!(e.t === 'start' || (e.t === 'state' && host.session.mode !== 'online'))) return
     menuUp = false
+    rotateHint?.setMenu(false)
+    rotateHint?.enterGame()
     // the rules are the server's game's (the client never picks them for a room it plays in)
     host.setGame(e.game.kind, 'online', e.game.rules.kind === '8ball' ? eightRulesOf(e.game.rules) : 'wpa')
   })

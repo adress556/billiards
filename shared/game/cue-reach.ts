@@ -39,6 +39,26 @@ export function railWidth(t: Table): number {
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
 
+/**
+ * Whether a point over the rail band lies in a pocket opening (a gap in the rail, not a cushion).
+ * The old reach test treated the whole rectangle around the bed as rail, so a cue ball resting in a
+ * corner or middle pocket mouth could not be played out of it at any elevation. Openings follow the
+ * jaw/cushion ends: corner pocket along each rail for r * sqrt(2), middle pocket for half the mouth r.
+ */
+function inPocketOpening(t: Table, x: number, y: number, radius: number): boolean {
+  const hx = t.length / 2
+  const hy = t.width / 2
+  for (const p of t.pockets) {
+    if (p.kind === 'corner') {
+      const d = p.r * Math.SQRT2
+      if (Math.abs(x) >= hx - d + radius && Math.abs(y) >= hy - d + radius) return true
+    } else if (Math.abs(x) + radius <= p.r && Math.abs(y) >= hy - radius) {
+      return true
+    }
+  }
+  return false
+}
+
 /** A tip offset clamped onto the spin disc (radius SPIN_MAX): points outside move to the rim. */
 export function clampSpin(a: number, b: number): { a: number; b: number } {
   const l = Math.sqrt(a * a + b * b)
@@ -98,6 +118,7 @@ export function cueClears(world: World, cueId: number, dir: Vec2, elev: number, 
     const y = Q.y - s * c.y
     // the whole cross-section, not only the centre line: its outermost edge reaches `radius` further (conservatively
     // at the bottom's height)
+    if (inPocketOpening(t, x, y, radius(s))) continue
     const u = Math.max(Math.abs(x) - hx, Math.abs(y) - hy) + radius(s)
     if (u <= 0 || u - radius(s) > rail) continue
     const h = u < NOSE_RAMP ? hn + ((t.railH - hn) * u) / NOSE_RAMP : t.railH

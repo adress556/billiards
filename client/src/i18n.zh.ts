@@ -167,7 +167,7 @@ export const zh: Record<Key, string> = {
   'note.cueBlocked': '该方向球杆无法越过库边或球，请换个方向瞄准。',
   'note.workerFallback': '计算已切换到主进程，出杆时可能有短暂卡顿。',
   'note.aiFallback': '电脑正在主进程计算，它思考时画面可能短暂停顿。',
-  'note.orientUnsupported': '当前浏览器无法锁定屏幕方向，请手动旋转设备。',
+  'note.orientUnsupported': '当前浏览器不支持自动锁定横屏：请打开手机「自动旋转」后横握手机，或改用 Chrome 浏览器打开。',
   'error.webgl': '当前浏览器无法绘制球桌：WebGL 不可用或已被关闭。',
   'error.contextLost': '图形渲染中断，请刷新页面。',
   'menu.title': '台球',

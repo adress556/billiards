@@ -259,6 +259,7 @@ export function createRotateHint(o: { menuOpen: () => boolean }): RotateControll
         sync()
         return
       }
+      if (wanted === target && (locked || locking)) return
       wanted = target
       locked = false
       lockedTarget = null
