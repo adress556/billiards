@@ -42,14 +42,16 @@
     <div class="row"><button id="host-offer" class="primary">生成邀请码</button><button id="host-copy-offer" disabled>复制邀请码</button></div>
     <textarea id="host-offer-text" readonly placeholder="点击“生成邀请码”后显示在这里"></textarea>
     <p>第 2 步：把朋友发回的应答码粘贴到这里，再点连接。</p>
-    <textarea id="host-answer-input" placeholder="粘贴对方的应答码"></textarea>
+    <div class="row"><button id="host-paste-answer">从剪贴板粘贴</button></div>
+    <textarea id="host-answer-input" placeholder="粘贴对方的应答码（整段粘贴即可，自动忽略换行和空格）"></textarea>
     <div class="row"><button id="host-connect" class="primary" disabled>连接</button><button id="host-reset">重置</button></div>
   </div>
 
   <div id="guest" class="card hidden">
     <h2 style="font-size:16px;margin:0 0 4px">访客</h2>
     <p>第 1 步：粘贴房主发来的邀请码，生成应答码。</p>
-    <textarea id="guest-offer-input" placeholder="粘贴房主的邀请码"></textarea>
+    <div class="row"><button id="guest-paste-offer">从剪贴板粘贴</button></div>
+    <textarea id="guest-offer-input" placeholder="粘贴房主的邀请码（整段粘贴即可，自动忽略换行和空格）"></textarea>
     <div class="row"><button id="guest-answer" class="primary">生成应答码</button><button id="guest-reset">重置</button></div>
     <p>第 2 步：把应答码发回给房主，等待连接。</p>
     <textarea id="guest-answer-text" readonly placeholder="点击“生成应答码”后显示在这里"></textarea>
@@ -78,8 +80,19 @@
 
   async function copyText(text) {
     try { await navigator.clipboard.writeText(text); return true } catch {
-      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select()
+      const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', '')
+      ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.focus(); ta.select()
       let ok = false; try { ok = document.execCommand('copy') } catch {} ta.remove(); return ok
+    }
+  }
+  async function pasteTo(id) {
+    try {
+      const text = await navigator.clipboard.readText()
+      if (!text || !text.trim()) return setStatus('剪贴板是空的，请先复制对方发来的码')
+      $(id).value = text.replace(/\s+/g, '')
+      setStatus('已从剪贴板粘贴（' + $(id).value.length + ' 字符）')
+    } catch {
+      setStatus('当前浏览器不允许自动读剪贴板，请长按输入框手动粘贴（整段粘贴即可）')
     }
   }
 
@@ -96,20 +109,36 @@
   }
   async function encode(obj) {
     const raw = new TextEncoder().encode(JSON.stringify(obj))
-    if (typeof CompressionStream === 'function') {
-      const cs = new CompressionStream('gzip'); const w = cs.writable.getWriter(); w.write(raw); w.close()
-      return 'G' + b64(await new Response(cs.readable).arrayBuffer())
+    // 只有能确认解压可用的浏览器才用 gzip；手机 WebView 遇到压缩流兼容问题时退回明文 base64。
+    if (typeof CompressionStream === 'function' && typeof DecompressionStream === 'function') {
+      try {
+        const cs = new CompressionStream('gzip'); const w = cs.writable.getWriter(); w.write(raw); w.close()
+        const packed = await new Response(cs.readable).arrayBuffer()
+        const ds = new DecompressionStream('gzip'); const dw = ds.writable.getWriter(); dw.write(packed); dw.close()
+        const check = new Uint8Array(await new Response(ds.readable).arrayBuffer())
+        if (check.length === raw.length) return 'G' + b64(packed)
+      } catch {}
     }
     return 'P' + b64(raw)
   }
   async function decode(text) {
-    const t = text.trim(); const mode = t[0], data = unb64(t.slice(1))
+    const t = text.replace(/\s+/g, '') // 聊天软件复制时常带换行/空格，全部去掉
+    if (t.length < 10) throw new Error('内容太短，请确认完整复制了对方的码')
+    const mode = t[0]
+    let data
+    try { data = unb64(t.slice(1)) } catch { throw new Error('码里有无效字符或内容不完整，请让对方重新点“复制”后再粘贴') }
     if (mode === 'G') {
-      const ds = new DecompressionStream('gzip'); const w = ds.writable.getWriter(); w.write(data); w.close()
-      return JSON.parse(new TextDecoder().decode(await new Response(ds.readable).arrayBuffer()))
+      try {
+        const ds = new DecompressionStream('gzip'); const w = ds.writable.getWriter(); w.write(data); w.close()
+        return JSON.parse(new TextDecoder().decode(await new Response(ds.readable).arrayBuffer()))
+      } catch {
+        throw new Error('应答码不完整或已损坏（收到 ' + t.length + ' 字符），请让对方重新点“复制应答码/邀请码”后整段粘贴')
+      }
     }
-    if (mode === 'P') return JSON.parse(new TextDecoder().decode(data))
-    throw new Error('不是有效的邀请码/应答码')
+    if (mode === 'P') {
+      try { return JSON.parse(new TextDecoder().decode(data)) } catch { throw new Error('码内容不完整，请让对方重新点“复制”后再粘贴') }
+    }
+    throw new Error('不是有效的邀请码/应答码（开头应为 G 或 P）')
   }
 
   function iceServers() {
@@ -152,6 +181,7 @@
     dc.binaryType = 'arraybuffer'
     dc.onopen = () => {
       setStatus('已连接 ✔', 'ok')
+      $('host-connect').disabled = true
       metricsEl.classList.remove('hidden'); updateMetrics()
       // 双向 ping
       clearInterval(pingTimer)
@@ -190,7 +220,7 @@
   }
 
   function reset() {
-    clearInterval(pingTimer); pingTimer = null; pings.clear()
+    clearInterval(pingTimer); pingTimer = null; clearInterval(pollOpen.timer); pings.clear()
     try { dc?.close() } catch {} try { pc?.close() } catch {}
     pc = null; dc = null; bytesIn = bytesOut = 0; rtt = null; lastCand = ''
     metricsEl.classList.add('hidden'); metricsEl.textContent = ''
@@ -207,6 +237,7 @@
   $('host-offer').onclick = async () => {
     try {
       reset(); $('start').classList.add('hidden'); $('host').classList.remove('hidden')
+      $('host-offer').disabled = true
       setStatus('正在收集本机网络候选…')
       pc = newPc()
       const channel = pc.createDataChannel('billiards', { ordered: true })
@@ -219,22 +250,47 @@
       $('host-connect').disabled = false
       setStatus(`邀请码已生成（${code.length} 字符），候选: ${candidateTypes(pc.localDescription.sdp).join(', ') || '无'}\n复制发给对方，然后粘贴对方应答码。` + (dc.readyState === 'open' ? '' : '\n等待对方应答…'))
     } catch (e) { setStatus('生成失败: ' + e.message, 'bad') }
+    finally { $('host-offer').disabled = false }
   }
-  $('host-copy-offer').onclick = async () => { setStatus((await copyText($('host-offer-text').value)) ? '邀请码已复制' : '复制失败，请长按文本框全选复制') }
+  $('host-copy-offer').onclick = async () => { setStatus((await copyText($('host-offer-text').value)) ? '邀请码已复制（' + $('host-offer-text').value.length + ' 字符）' : '复制失败，请长按文本框全选复制'); }
+  $('host-paste-answer').onclick = () => pasteTo('host-answer-input')
   $('host-connect').onclick = async () => {
     try {
-      const answer = await decode($('host-answer-input').value)
-      if (!pc || answer.t !== 'answer') throw new Error('应答码格式不对')
+      if (!pc || !dc) throw new Error('请先点“生成邀请码”')
+      if (dc.readyState === 'open' || pc.connectionState === 'connected') {
+        $('host-connect').disabled = true
+        setStatus('已经连接 ✔ 不需要再点连接', 'ok')
+        return
+      }
+      if (pc.signalingState !== 'have-local-offer') {
+        throw new Error(pc.signalingState === 'stable'
+          ? '当前没有等待中的邀请码（可能已经连接过或点重了）。请点“重置”，重新选房主并生成邀请码。'
+          : '当前连接状态异常，请点“重置”后重新生成邀请码。')
+      }
+      const raw = $('host-answer-input').value
+      if (!raw.trim()) throw new Error('还没有粘贴对方的应答码')
+      $('host-connect').disabled = true
+      const answer = await decode(raw)
+      if (answer.t !== 'answer' || !answer.sdp) throw new Error('粘贴的是邀请码而不是应答码，请让对方复制“应答码”')
       setStatus('正在建立 P2P 连接…')
       await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp })
       pollOpen()
-    } catch (e) { setStatus('连接失败: ' + e.message, 'bad') }
+    } catch (e) {
+      if (pc && pc.signalingState === 'have-local-offer' && $('host-answer-input').value.trim() && !(dc && dc.readyState === 'open')) $('host-connect').disabled = false
+      setStatus('连接失败: ' + e.message, 'bad')
+    }
   }
 
   $('guest-answer').onclick = async () => {
     try {
+      $('guest-answer').disabled = true
+      clearInterval(pollOpen.timer); clearInterval(pingTimer); pings.clear()
+      try { dc?.close() } catch {} try { pc?.close() } catch {}
+      pc = null; dc = null; bytesIn = bytesOut = 0; rtt = null; lastCand = ''
+      $('guest-answer-text').value = ''; $('guest-copy-answer').disabled = true
+      metricsEl.classList.add('hidden'); metricsEl.textContent = ''
       const offer = await decode($('guest-offer-input').value)
-      if (offer.t !== 'offer') throw new Error('邀请码格式不对')
+      if (offer.t !== 'offer' || !offer.sdp) throw new Error('粘贴的是应答码而不是邀请码，请让房主复制“邀请码”')
       setStatus('正在收集本机网络候选并生成应答码…')
       pc = newPc()
       pc.ondatachannel = (e) => wireDc(e.channel)
@@ -247,8 +303,10 @@
       setStatus(`应答码已生成（${code.length} 字符），候选: ${candidateTypes(pc.localDescription.sdp).join(', ') || '无'}\n复制发回房主，然后等待连接。`)
       pollOpen()
     } catch (e) { setStatus('生成失败: ' + e.message, 'bad') }
+    finally { $('guest-answer').disabled = false }
   }
-  $('guest-copy-answer').onclick = async () => { setStatus((await copyText($('guest-answer-text').value)) ? '应答码已复制' : '复制失败，请长按文本框全选复制') }
+  $('guest-copy-answer').onclick = async () => { setStatus((await copyText($('guest-answer-text').value)) ? '应答码已复制（' + $('guest-answer-text').value.length + ' 字符）' : '复制失败，请长按文本框全选复制'); }
+  $('guest-paste-offer').onclick = () => pasteTo('guest-offer-input')
 
   function pollOpen() {
     clearInterval(pollOpen.timer)
