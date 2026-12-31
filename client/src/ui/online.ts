@@ -18,7 +18,8 @@ export const awayText = (name: string, leftMs: number): string => tf('online.awa
 /** The address to send to the other player: this page (origin and path) with the room code and optional public preview choice. */
 export function roomLink(page: string, code: string, preview?: string): string {
   const u = new URL(page)
-  u.search = new URLSearchParams({ room: code, ...(preview ? { preview } : {}) }).toString()
+  const ws = u.searchParams.get('ws')
+  u.search = new URLSearchParams({ room: code, ...(preview ? { preview } : {}), ...(ws && /^wss?:\/\//.test(ws) ? { ws } : {}) }).toString()
   u.hash = ''
   return u.href
 }

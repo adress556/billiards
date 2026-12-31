@@ -388,7 +388,10 @@ Kein Tracking, keine Werbung, keine externen Anfragen. Einstellungen, Spieler un
 npm install
 npm run dev        # Spiel im Browser, z. B. http://localhost:5173/?table=snooker
 npm run server     # baut Spiel und Server, dann http://127.0.0.1:4279/ (nötig fürs Online-Spiel)
+npm run server:lan # dasselbe auf 0.0.0.0:4279 für ein Spiel im selben WLAN/Hotspot (LAN-Adressen werden angezeigt)
 ```
+
+Im selben Netz öffnen beide Geräte die angezeigte `http://<LAN-IP>:4279/`-Adresse (nicht `127.0.0.1`, sonst zeigt der Einladungslink auf das eigene Gerät).
 
 Spiel und Server tragen dieselbe Version (eine Prüfsumme über `shared/`, `server/` und `client/src/`). Wer online aus `npm run dev` heraus spielen will (Version `dev`), baut den Server mit `BILLARD_BUILD=dev npm run build:server` und startet ihn mit `node dist-server/index.js`.
 

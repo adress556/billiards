@@ -34,7 +34,7 @@ export type NetError =
   | DecideReason
 
 export type Option = EightOption | SnookerOption
-export type RoomLocation = 'club' | 'miami' | 'dive'
+export type RoomLocation = 'club' | 'private' | 'miami' | 'dive'
 
 /**
  * Live turn preview relayed from the active player to the opponent (never authoritative, never carries secret
@@ -136,10 +136,11 @@ function vec(v: unknown): { x: number; y: number } | null {
 function parseInput(v: unknown): PlayInput | null {
   if (!isObj(v) || !only(v, ['shot', 'place', 'call', 'nominate'])) return null
   const s = v.shot
-  if (!isObj(s) || !only(s, ['dir', 'power', 'a', 'b', 'elev'])) return null
+  if (!isObj(s) || !only(s, ['dir', 'power', 'a', 'b', 'elev', 'miscue'])) return null
   const dir = vec(s.dir)
   if (!dir || !num(s.power) || !num(s.a) || !num(s.b) || !num(s.elev)) return null
-  const out: PlayInput = { shot: { dir, power: s.power, a: s.a, b: s.b, elev: s.elev } }
+  if (Object.hasOwn(s, 'miscue') && typeof s.miscue !== 'boolean') return null
+  const out: PlayInput = { shot: { dir, power: s.power, a: s.a, b: s.b, elev: s.elev, ...(Object.hasOwn(s, 'miscue') ? { miscue: s.miscue as boolean } : {}) } }
   if (Object.hasOwn(v, 'place')) {
     const p = vec(v.place)
     if (!p) return null
@@ -236,7 +237,7 @@ export function parseClient(raw: string): ClientMsg | null {
         out.eightRules = m.eightRules
       }
       if (Object.hasOwn(m, 'location')) {
-        if (m.location !== 'club' && m.location !== 'miami' && m.location !== 'dive') return null
+        if (m.location !== 'club' && m.location !== 'private' && m.location !== 'miami' && m.location !== 'dive') return null
         out.location = m.location
       }
       return out

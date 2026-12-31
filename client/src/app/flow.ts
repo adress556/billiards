@@ -7,7 +7,7 @@ import { foulText, noteText, onLang, t, tf } from '../i18n.ts'
 import { toThree } from '../render/coords.ts'
 import { toScreen } from '../render/picking.ts'
 import { createAnnouncer, createBanner } from '../ui/announce.ts'
-import { closeAll, decisionDialog, gameOverDialog, modalOpen, openModal, type Modal } from '../ui/dialogs.ts'
+import { closeAll, decisionDialog, gameOverDialog, lobbyDialog, messageDialog, modalOpen, openModal, type Modal } from '../ui/dialogs.ts'
 import { ballIcon, breakNote, createScoreboard, groupPl, hudModel, playerNames, turnChange, type HudModel } from '../ui/hud.ts'
 import type { PadVendor } from '../input/pad-nav.ts'
 import { controlsHelp, displayName, pauseMenu, startMenu, type MenuChoice, type Mode } from '../ui/menu.ts'
@@ -16,6 +16,9 @@ import { createTableUi, promptFor } from '../ui/table-ui.ts'
 import { boardMode, boardToggleLabelKey, initialBoardOpen, toggleBoard } from '../ui/scoreboard-state.ts'
 import type { Session } from './session.ts'
 import type { AiLevel } from '../../../shared/ai/index.ts'
+import type { OnlineGame } from '../net/online.ts'
+import { liveTurnText, roomLink, versionNotice } from '../ui/online.ts'
+import { createOnlineHud } from './online-hud.ts'
 import { guideDialog } from '../ui/guide.ts'
 import { aboutDialog } from '../ui/about.ts'
 import { staleDecision } from './decision-dialog.ts'
@@ -51,8 +54,14 @@ export interface FlowDeps {
   /** Settings changed (they apply live); `prev` the old ones. */
   apply(s: Settings, prev: Settings): void
   menuOpen(): boolean
+  /** The page's online room (also before its frame starts: the lobby, a refusal), null offline. */
+  room(): OnlineGame | null
+  /** The connection state (app/pwa.ts) for the start menu's „Online“ entry. */
+  net?: { offline(): boolean; onChange(f: () => void): () => void }
   /** The glyph vendor of the pad pressed last (the controls help's controller section; Xbox before any). */
   padVendor?: () => PadVendor
+  /** Loads the new version (the version notice's button; app/pwa.ts `reload`, default `location.reload`). */
+  reload?: () => void
   /** Debug (`&noguide=1`, the e2e counter): the start menu without „Anleitung“ and „Über die App“. */
   noGuide?: boolean
   /** The animated controls help („So spielst du“): the pause menu's „Bedienung“ and the guide open it. */
@@ -72,20 +81,26 @@ export function createFlow(d: FlowDeps) {
    * as „Computer (<Stufe>)“.
    */
   const shownNames = (): [string, string] => {
+    // online: the names the players gave, the default name where one gave none
+    const on = d.session().online
+    if (on) return [displayName(on.names[0], 0), displayName(on.names[1], 1)]
     const ai = d.session().aiState()
     return playerNames([displayName(settings.names[0], 0), displayName(settings.names[1], 1)], ai && { player: ai.player, level: ai.level })
   }
-  // the offline build has no online mode anymore: normalise a previously saved "online" mode to a local one
-  const localMode = (m: Mode): Mode => (m === 'online' ? 'match' : m)
-  let choice: MenuChoice = { kind: '8ball', mode: localMode(settings.mode), names: [...settings.names], level: settings.aiLevel, eightRules: settings.eightRules }
+  let choice: MenuChoice = { kind: '8ball', mode: settings.mode, names: [...settings.names], level: settings.aiLevel, eightRules: settings.eightRules }
   const announcer = createAnnouncer(document.getElementById('live')!)
   // the achievements: profiles by the names on this device, fed by every finished stroke (achievements/; display hidden in P1)
   const profiles = new ProfileStore(profileStorage())
   const achiever = new Achiever(profiles)
-  /** Who plays on each seat at this page: a profile name, null for the computer or nobody. */
+  /** Who plays on each seat at this page: a profile name, null for the computer, the online opponent or nobody. */
   const seats = (): Seats => {
     const s = d.session()
     const me = displayName(settings.names[0], 0)
+    if (s.online) {
+      const out: Seats = [null, null]
+      if (s.online.seat !== null) out[s.online.seat] = me
+      return out
+    }
     if (s.mode === 'training') return [me, null]
     const out: Seats = [me, displayName(settings.names[1], 1)]
     const ai = s.aiState()
@@ -171,9 +186,20 @@ export function createFlow(d: FlowDeps) {
   let lastModel: HudModel | null = null
   let lastSession: Session | null = null
   let dialog: Modal | null = null
-  let dialogFor: 'decide' | 'over' | null = null
+  let dialogFor: 'decide' | 'over' | 'lobby' | 'refused' | 'gone' | 'version' | 'updating' | null = null
   /** The stroke number the decision dialog was opened at. */
   let decideAt = 0
+  /** The end dialog's online line (forfeit, rematch, the opponent left) and the text it shows. */
+  let overNote: HTMLElement | null = null
+  let overNoteText = ''
+  /** Online „Nochmal“ was pressed for this frame (waiting for the opponent). */
+  let askedAgain = false
+  const onlineHud = createOnlineHud({
+    clock: document.getElementById('shot-clock')!,
+    line: document.getElementById('online-line')!,
+    news: (text) => banner.show(text, 'note'),
+    say: (text) => announcer.say(text),
+  })
   let lastBanner = ''
   let promptShown = false
 
@@ -210,11 +236,15 @@ export function createFlow(d: FlowDeps) {
   const rulesLine = (r: EightRules): string =>
     tf('online.lobbyRules', { rules: t(r === 'pub' ? 'rules.pub' : r === 'chinese' ? 'rules.chinese' : 'rules.wpa') })
 
-  /** The start menu. */
-  function openStart(kind: GameKind): void {
-    choice = { ...choice, kind, names: [...settings.names], mode: localMode(settings.mode), level: settings.aiLevel, eightRules: settings.eightRules }
+  /** The start menu; `join`: on „Online → Beitreten“ with that code (the link to a room, a refused join). */
+  function openStart(kind: GameKind, join?: string): void {
+    choice = {
+      ...choice, kind, names: [...settings.names], mode: join !== undefined ? 'online' : settings.mode, level: settings.aiLevel, eightRules: settings.eightRules,
+      online: join !== undefined ? { action: 'join', code: join } : { action: 'create', code: '' },
+    }
     startMenu({
       choice,
+      net: d.net,
       location: settings.location,
       onLocation: (location) => setSettings({ ...settings, location }),
       kind: (k) => {
@@ -235,9 +265,11 @@ export function createFlow(d: FlowDeps) {
 
   function pause(): void {
     if (d.hidden || d.menuOpen() || modalOpen()) return
+    const room = d.room()
     const s = d.session()
     const r = s.mode !== 'training' && s.shots.game.rules.kind === '8ball' ? eightRulesOf(s.shots.game.rules) : null
     pauseMenu({
+      online: room !== null,
       ...(r ? { rules: () => rulesLine(r) } : {}),
       resume: () => {},
       settings: openSettings,
@@ -248,10 +280,69 @@ export function createFlow(d: FlowDeps) {
       },
       main: () => {
         lastModel = null
+        // online: leaving the room (a forfeit while the frame runs)
+        room?.leave()
         d.mainMenu()
         openStart(choice.kind)
       },
     })
+  }
+
+  /** Online, outside the frame's own dialogs: the lobby while the room waits, a refused create / join, the room gone. */
+  function roomDialogs(room: OnlineGame | null): void {
+    if (dialog && !dialog.open) {
+      dialog = null
+      dialogFor = null
+    }
+    // the lobby goes once the frame starts (or the room is left)
+    if ((dialogFor === 'lobby' && (!room || room.started || room.refused || room.gone || room.versionState)) || (dialogFor === 'updating' && room?.versionState !== 'updating')) {
+      dialog?.close()
+      dialog = null
+      dialogFor = null
+    }
+    if (!room) return
+    const back = (join?: string) => {
+      dialog = null
+      dialogFor = null
+      lastModel = null
+      d.mainMenu()
+      openStart(room.kind ?? choice.kind, join)
+    }
+    // a server of another build: nothing else is shown (the page never plays on against it)
+    const vs = room.versionState
+    if (vs) {
+      const want = vs === 'reload' ? 'version' : 'updating'
+      if (dialogFor !== want) {
+        dialogFor = want
+        closeAll()
+        dialog = null
+        const go = () => (vs === 'reload' ? (d.reload ?? (() => location.reload()))() : back())
+        dialog = messageDialog(() => versionNotice(vs)!.text, () => versionNotice(vs)!.button, go, vs === 'reload' ? 'online-reload' : 'online-ok')
+      }
+      return
+    }
+    if (room.refused && dialogFor !== 'refused') {
+      const r = room.refused
+      const join = room.intentCode
+      dialogFor = 'refused'
+      closeAll()
+      dialog = messageDialog(() => t(r === 'roomFull' ? 'online.roomFull' : r === 'tooMany' ? 'online.tooMany' : 'online.noRoom'), () => t('online.toMenu'), () => back(join ?? undefined), 'online-ok')
+    } else if (room.gone && dialogFor !== 'gone' && dialogFor !== 'refused') {
+      dialogFor = 'gone'
+      closeAll()
+      dialog = messageDialog(() => t('online.gone'), () => t('online.toMenu'), () => back(), 'online-ok')
+    } else if (room.code && room.seat === 0 && !room.started && !room.refused && !room.gone && dialogFor === null && !modalOpen()) {
+      dialogFor = 'lobby'
+      const lr = room.eightRules
+      dialog = lobbyDialog(room.code, roomLink(location.href, room.code, `${room.kind}-${room.location ?? 'club'}`), () => {
+        dialog = null
+        dialogFor = null
+        room.leave()
+        lastModel = null
+        d.mainMenu()
+        openStart(room.kind ?? choice.kind)
+      }, lr ? () => rulesLine(lr) : undefined)
+    }
   }
 
   window.addEventListener('keydown', (e) => {
@@ -268,7 +359,8 @@ export function createFlow(d: FlowDeps) {
     // of „Gültiger Anstoß“
     const st = v.state
     const ai = s.aiState()
-    const remote = !!(ai && ai.player === st.turn)
+    const on = s.online
+    const remote = (ai && ai.player === st.turn) || (on && on.seat !== null && on.seat !== st.turn)
     const plain = breakNote(v, potsOf(r.events), remote ? shownNames()[st.turn] : null)
     if (plain) parts.push(plain)
     else {
@@ -308,8 +400,8 @@ export function createFlow(d: FlowDeps) {
     /** A finished stroke (session `stroke`): the achievements count it for the profiles playing. */
     strokeDone(x: StrokeDone): void {
       const s = d.session()
-      const ai = s.aiState()
-      achiever.stroke(x, s.mode === 'training' ? 'training' : ai ? 'ai' : 'match', seats(), ai ? { player: ai.player, level: ai.level } : null)
+      const ai = s.online ? null : s.aiState()
+      achiever.stroke(x, s.mode === 'training' ? 'training' : s.online ? 'online' : ai ? 'ai' : 'match', seats(), ai ? { player: ai.player, level: ai.level } : null)
     },
     cameraUsed(m: CamMode): void {
       achiever.camera(seats(), m)
@@ -355,6 +447,12 @@ export function createFlow(d: FlowDeps) {
         if (dialog) dialog.close()
         dialog = null
         dialogFor = null
+        // online the joiner never saw the creator's choice: every new frame names the 8-ball rules it is played by
+        const gr = s.shots.game.rules
+        if (s.mode === 'online' && gr.kind === '8ball' && !d.hidden) {
+          lastBanner = rulesLine(eightRulesOf(gr))
+          banner.show(lastBanner, 'note')
+        }
       }
       if (d.hidden || !s.interactive) {
         promptShown = false
@@ -363,13 +461,26 @@ export function createFlow(d: FlowDeps) {
         applyBoard()
         applyPlace(false, false)
         tableUi.render(null)
+        onlineHud.frame(null, ['', ''], busy)
         return
       }
+      const room = d.room()
       const names = shownNames()
-      if (busy) return
+      onlineHud.frame(room, room ? [displayName(room.names[0], 0), displayName(room.names[1], 1)] : names, busy)
+      if (busy) {
+        if (room && promptShown) {
+          promptShown = false
+          tableUi.render(null)
+        }
+        return
+      }
+      if (!d.menuOpen()) roomDialogs(room)
       const g = s.shots.game
       const menu = d.menuOpen()
-      const model = menu ? null : hudModel({ mode: s.mode === 'training' ? 'training' : 'match', game: g, names, pots: s.shots instanceof ShotController ? s.shots.pots.strokes : undefined, potsComplete: s.shots instanceof ShotController ? s.shots.pots.complete : true })
+      const on = s.online
+      let model = menu ? null : hudModel({ mode: s.mode === 'training' ? 'training' : 'match', game: g, names, pots: s.shots instanceof ShotController ? s.shots.pots.strokes : undefined, potsComplete: s.shots instanceof ShotController ? s.shots.pots.complete : true })
+      // online the frame can also end by a forfeit (the rules are not over then): the scoreboard names the winner
+      if (model && on?.over && !model.over) model = { ...model, players: [{ ...model.players[0], active: false }, { ...model.players[1], active: false }], over: { winner: on.over.winner, name: names[on.over.winner] } }
       board.render(model)
       boardShown = model !== null
       applyBoard()
@@ -393,15 +504,18 @@ export function createFlow(d: FlowDeps) {
         dialog = null
         dialogFor = null
       }
-      const ended = model?.over ?? null
+      // online the frame can also end by a forfeit (the rules are not over then): the end dialog comes from the room
+      const ended = on?.over && model ? { winner: on.over.winner, name: model.players[on.over.winner]!.name } : (model?.over ?? null)
       if (!menu && s.mode !== 'training' && s.shots instanceof ShotController) {
-        // an open decision dialog whose frame ended: it would offer a choice that no longer exists and hold back the end dialog
-        if (dialogFor === 'decide' && dialog && staleDecision(decideAt, { decide: phase === 'decide', shotNo: g.shotNo, over: !!ended })) {
+        // an open decision dialog the table has left without it (online: the server decided for this seat when its
+        // clock ran out, and the page adopted that state) or whose frame ended: it would offer a choice that no longer
+        // exists and hold back the end dialog
+        if (dialogFor === 'decide' && dialog && staleDecision(decideAt, { decide: phase === 'decide', shotNo: g.shotNo, over: !!on?.over })) {
           dialog.close()
           dialog = null
           dialogFor = null
         }
-        if (phase === 'decide' && dialogFor !== 'decide' && !modalOpen() && !s.aiOwns()) {
+        if (phase === 'decide' && dialogFor !== 'decide' && !modalOpen() && !s.aiOwns() && !on?.over) {
           const r = g.rules
           const who = names[r.turn]
           announcer.say(tf('announce.decide', { name: who }))
@@ -413,18 +527,53 @@ export function createFlow(d: FlowDeps) {
             const res = s.decide(o)
             if (!res.ok) console.warn('decision refused', res)
           })
-        } else if (phase === 'over' && dialogFor !== 'over' && !modalOpen() && model && ended) {
+        } else if ((phase === 'over' || on?.over) && dialogFor !== 'over' && !modalOpen() && model && ended && !(on && on.hasMoveFor(g) && phase !== 'over')) {
+          // (online: a frame ended by the clock or a forfeit opens its end only after the opponent's last stroke, already
+          // sent, has been played here — the dialog would hold that stroke back)
           dialogFor = 'over'
+          askedAgain = false
+          overNote = on ? document.createElement('p') : null
+          overNoteText = ''
+          if (overNote) {
+            overNote.className = 'over-note'
+            overNote.id = 'over-note'
+          }
           dialog = gameOverDialog(ended.name, overResult(g, { ...model, over: ended }), () => {
-            dialog = null
-            dialogFor = null
-            d.restart()
+            // online „Nochmal“ asks the opponent for another frame (it starts when both asked; the dialog stays meanwhile)
+            if (on) {
+              if (askedAgain || on.opponentLeft) return
+              askedAgain = true
+              on.rematch()
+            } else {
+              dialog = null
+              dialogFor = null
+              d.restart()
+            }
           }, () => {
             dialog = null
             dialogFor = null
+            on?.leave()
             d.mainMenu()
             openStart(choice.kind)
-          })
+          }, { note: overNote ?? undefined, stayOnAgain: !!on })
+        }
+        // the end dialog's online line: who forfeited, the rematch asked for or waited for, the opponent gone
+        if (on && dialogFor === 'over' && overNote) {
+          const me = on.seat ?? 0
+          const other = me === 0 ? 1 : 0
+          const parts: string[] = []
+          if (on.over?.forfeit) parts.push(tf('online.forfeit', { name: names[on.over.winner === 0 ? 1 : 0] }))
+          if (on.opponentLeft) parts.push(tf('online.left', { name: names[other] }))
+          else if (askedAgain) parts.push(tf('online.rematchWait', { name: names[other] }))
+          else if (on.rematchAsked) parts.push(tf('online.rematchAsked', { name: names[other] }))
+          const text = parts.join(' · ')
+          if (text !== overNoteText) {
+            overNote.textContent = overNoteText = text
+            if (text) announcer.say(text)
+          }
+          const again = document.getElementById('over-again') as HTMLButtonElement | null
+          const off = askedAgain || on.opponentLeft
+          if (again && again.disabled !== off) again.disabled = off
         }
       }
       // the prompt, the call hotspots, the nomination bar
@@ -461,7 +610,7 @@ export function createFlow(d: FlowDeps) {
         coarse,
         callOrder: s.callOrder,
       }
-      const prompt = menu ? null : ai ? (s.aiThinking ? t('ai.thinking') : t('ai.atTable')) : promptFor(ask)
+      const prompt = menu || (room && !room.started) ? null : ai ? (on ? (on.over ? null : liveTurnText(on.opponentLive?.phase, names[g.rules.turn])) : s.aiThinking ? t('ai.thinking') : t('ai.atTable')) : promptFor(ask)
       const nominate = rules?.nominateDue && !menu && !ai ? { ids: rules.nominatable, chosen: rules.nomination, free: rules.freeBall } : null
       promptShown = !!prompt || !!nominate
       // while calling, the prompt goes to the bottom: the hotspots of the far pockets sit where it would be
@@ -488,7 +637,7 @@ export function createFlow(d: FlowDeps) {
         call: s.rules()?.call ?? null,
         nomination: s.rules()?.nomination ?? null,
         undoable: s.undoable(),
-        online: { dialog: dialogFor, overNote: '' },
+        online: { dialog: dialogFor, overNote: overNoteText, ...onlineHud.shown() },
       }
     },
     debug: {
@@ -497,7 +646,7 @@ export function createFlow(d: FlowDeps) {
         closeAll()
         if (n) setSettings({ ...settings, names: [cleanName(n[0]), cleanName(n[1])] }, false)
         lastModel = null
-        d.start({ kind, mode: localMode(mode), names: settings.names, level: level ?? settings.aiLevel, eightRules: eightRules ?? settings.eightRules })
+        d.start({ kind, mode, names: settings.names, level: level ?? settings.aiLevel, eightRules: eightRules ?? settings.eightRules })
       },
       /** Puts the game into a pending decision with these options (the dialog opens on the next frame). */
       decision(options: (EightOption | SnookerOption)[]): boolean {

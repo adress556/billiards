@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { networkInterfaces } from 'node:os'
 import { extname, join, normalize, resolve, sep } from 'node:path'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { CODE_ALPHABET, CODE_LENGTH, MAX_MESSAGE, parseClient, versionRefused } from '../shared/net/index.ts'
@@ -149,7 +150,7 @@ export function start(o: StartOptions): Promise<Running> {
       const code = query.get('room') ?? ''
       if (code.length === CODE_LENGTH && [...code].every((ch) => CODE_ALPHABET.includes(ch))) {
         const room = rooms.room(code)
-        const hint = query.get('preview')?.match(/^(8ball|snooker)-(club|miami|dive)$/)
+        const hint = query.get('preview')?.match(/^(8ball|snooker)-(club|private|miami|dive)$/)
         const kind = room?.kind ?? hint?.[1] ?? '8ball'
         const venue = room?.location ?? hint?.[2] ?? 'club'
         const title = kind === 'snooker' ? 'Snooker' : '8-Ball'
@@ -331,6 +332,13 @@ export function main(argv: readonly string[], env: Record<string, string | undef
     google: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { clientId: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET } : null,
   }).then((s) => {
     console.log(`pool server on http://${host}:${s.port}`)
+    if (host === '0.0.0.0' || host === '::') {
+      for (const list of Object.values(networkInterfaces())) {
+        for (const ni of list ?? []) {
+          if (ni.family === 'IPv4' && !ni.internal) console.log(`  LAN: http://${ni.address}:${s.port}/`)
+        }
+      }
+    }
     return s
   })
 }

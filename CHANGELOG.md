@@ -2,6 +2,16 @@
 
 All notable changes to Billard are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). The game shows this file in its About dialog.
 
+## [1.32.0] - 2026-12-31
+
+### Added
+- 同网联机 (same-network online duel): restore the server-authoritative WebSocket room flow (create/join by 6-character code, lobby link, live aim preview, reload resume, rematch) in the 1.31 interface, with the `private` room theme selectable.
+- `npm run server:lan` serves the built game and `/ws` on `0.0.0.0:4279` and prints the LAN addresses for phone/PC on the same Wi-Fi or hotspot.
+
+### Fixed
+- Online strokes now carry the deterministic `miscue` flag through the wire protocol (the server used to reject every stroke with `badMessage`).
+- Room links keep a `?ws=` server override so a static page can point at a separate room server.
+
 ## [1.31.0] - 2026-12-31
 
 ### Added
