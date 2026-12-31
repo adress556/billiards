@@ -2,6 +2,21 @@
 
 All notable changes to Billard are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). The game shows this file in its About dialog.
 
+## [1.31.0] - 2026-12-31
+
+### Added
+- 球房包间 (private room): a quiet, clean billiard salon with warm table lighting, green panelled walls, oak floor and a tailored rug; no crowd or glass clinks.
+- Aim guide computed from the real stroke (power, break boost, squirt, swerve, spin and miscue): the cue path, ghost ball, object-ball and cue-ball after-hit directions match the shot, and the guide stays visible while pulling even on a very short pull.
+- High-resolution clean cloth weave for the private room, brighter pocket leather/brass and cleaner balls.
+
+### Changed
+- Aim guide length button is now a plain 辅助线 control: tapping cycles the length in place, without showing 默认/长/很长/非常长 in the HUD.
+- Broadcast-style scoreboard and controls: gold-edged dark glass bar, large tabular scores, gold active underline, rounded dark toolbar buttons; compact top bar on phones.
+- Guide lengths no longer use a full multi-ball trajectory or per-ball colours.
+
+### Fixed
+- Aim guide disappearing while the cue is pulled at low power or high spin.
+
 ## [1.30.0] - 2026-12-14
 
 ### Changed

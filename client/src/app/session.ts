@@ -1,9 +1,10 @@
 import { Vector3, type PerspectiveCamera } from 'three'
-import { cueLaunchDir, type SimEvent, type Table, type Vec2 } from '../../../shared/sim/index.ts'
+import type { SimEvent, Table, Vec2 } from '../../../shared/sim/index.ts'
 import { effectivePower, effectiveShot, gameHash, isEightBreak, legalTargetBalls, needsCall, needsNomination, rollMiscue, type EightRules, type Game, type GameKind, type PlayInput, type PlayResult, type Player, type PotEntry } from '../../../shared/game/index.ts'
 import type { AiLevel } from '../../../shared/ai/index.ts'
 import { AiTurn, MIN_THINK, type AiAction, type AiThinker } from '../game/ai-turn.ts'
-import { guideLines, shotContact, type Contact, type GuideLenSetting } from '../aim/predict.ts'
+import { computeGuideShot } from '../aim/guide-sim.ts'
+import type { Contact, GuideLenSetting } from '../aim/predict.ts'
 import { computeHazardZones, computeSnapTargets, MagneticSnap, type HazardZone, type SnapTarget } from '../aim/snap.ts'
 import { computeTrajectory, type TrajectoryData } from '../aim/trajectory.ts'
 import type { GuideData } from '../render/guides.ts'
@@ -348,20 +349,28 @@ export function createSession(d: SessionDeps) {
     const balls = w.balls.map((b) => (b.id === 0 ? { ...b, p: { x: p.x, y: p.y }, z: 0, potted: false } : b))
     const wasBlocked = aim.blocked
     aim.setMin(minElevation({ ...w, balls }, 0, s.dir, undefined, { a: s.a, b: s.b }))
-    // the cue ball leaves along the squirted direction when side spin is applied (the same formula and the same power
-    // as strikeCue: the guide previews the stroke at the pull it would really be played with — 45 % at rest, and the
-    // 8-ball break boost of play() included so the break preview matches the stroke)
-    const previewPower = effectivePower(shots.game, power(previewPull()))
-    const launch = cueLaunchDir(s.dir, s.a, previewPower)
-    // the contact follows the simulated cue strike and cloth slide (squirt + swerve at a raised cue), not a straight ray
-    const c = shotContact({ balls }, table, { dir: s.dir, power: previewPower, a: s.a, b: s.b, elev: s.elev }, p)
-    contact = c
-    const pw = Math.min(1, Math.max(0.25, previewPower / POWER_MAX))
+    // The guide runs the same deterministic stroke the shot will play: actual pull/break power, squirt, spin,
+    // elevation and the pre-rolled miscue, then simulates to the first contact and a short look-ahead so the
+    // object-ball and cue-ball directions match the real simulation at every power and spin setting.
+    const g = shots.game
+    const pull = previewPull()
+    const raw = aimToShot({ ...s, pull })
+    const effPower = effectivePower(g, power(pull))
     const preset = d.guideLen?.() ?? 'default'
-    guide = { from: { x: p.x, y: p.y }, lines: guideLines(p, c, launch, 3, { table, b: s.b, power: pw, preset }), ghost: c?.kind === 'ball' ? c.ghost : null }
+    // cheap deterministic miscue roll; only used for the guide, the real stroke rolls it again in fire()
+    let miscue = false
+    try {
+      miscue = rollMiscue(g.seed, g.shotNo, g.rules.turn, raw.a, raw.b, effPower).miscue
+    } catch {
+      // a synthetic game without seed/shotNo: preview without the miscue flag
+    }
+    const shotNow = effectiveShot(g, { ...raw, miscue })
+    const res = computeGuideShot({ ...w, balls }, table, p, shotNow, { preset })
+    contact = res.contact
+    guide = { from: { x: p.x, y: p.y }, lines: res.lines, ghost: res.ghost }
     if (aim.blocked && !wasBlocked && canAim()) d.note('cueBlocked')
     // what the aim camera keeps clear of the HUD: the ghost ball and the object ball (debug &oldaim=1: the old fixed pose)
-    rig.aim(p, s.dir, s.elev, d.oldAim ? undefined : c?.kind === 'ball' ? [c.ghost, c.ball] : [])
+    rig.aim(p, s.dir, s.elev, d.oldAim ? undefined : res.contact?.kind === 'ball' ? [res.contact.ghost, res.contact.ball] : [])
     changed()
   }
   /** Hands the cue to whoever is on turn now (at rest only: a running stroke keeps its cue). True if it changed hands. */
@@ -1183,6 +1192,8 @@ export function createSession(d: SessionDeps) {
     /** Debug: the computer player, its level and whether it thinks now; null without one. */
     aiState: () => (aiTurn && !aiTurn.remote ? { thinking: aiTurn.thinking, thinkT: aiTurn.thinkTime, level: aiTurn.level, player: aiTurn.player, active: aiOn(), raise: aiRaise } : null),
     guide: (): GuideData | null => {
+      // while the player is pulling the cue, never drop the guide (even if the current pull is very short)
+      if (gesture !== null || keyPulling) return guide
       if (d.oldGuide) return canAim() ? guide : null
       if (canAim()) return guide
       // own forward stroke (P6d): the guide stays until the cue tip touches the ball, then goes; the computer's /

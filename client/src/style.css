@@ -1198,3 +1198,100 @@ html.native-app #traj-verdict {
   .over-winner { margin: 6px 0 10px; }
   #banner { padding: 10px 16px; font-size: 18px; }
 }
+
+/* --- P7: private room theme + broadcast-style scoreboard and controls (original design, not a copy) --- */
+:root[data-location='private'] {
+  --ink: #f7f1e5; --ink-soft: #d9cdb8; --ink-mute: #ad9f88;
+  --gold: #d9b46c; --gold-deep: #b58b45; --on-gold: #17110a;
+  --accent-glow: rgba(217, 180, 108, .24); --accent-2: rgba(64, 128, 100, .2);
+  --panel: rgba(10, 19, 16, .84); --panel-solid: #0c1512; --panel-top: rgba(21, 36, 30, .88);
+  --line: rgba(244, 236, 214, .15); --line-gold: rgba(217, 180, 108, .44);
+}
+#scoreboard {
+  position: relative;
+  border-radius: 12px;
+  padding: 4px 6px;
+  background: linear-gradient(180deg, rgba(24, 27, 29, .92), rgba(10, 12, 14, .92) 55%, rgba(6, 8, 9, .94));
+  border: 1px solid rgba(255, 255, 255, .13);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .42), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+#scoreboard::before {
+  content: '';
+  position: absolute; left: 12px; right: 12px; top: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--gold) 18%, var(--gold) 82%, transparent);
+  opacity: .95; pointer-events: none;
+}
+.sb-player {
+  border-radius: 7px;
+  padding: 6px 14px 5px;
+  gap: 4px;
+  transition: background .22s, box-shadow .22s;
+}
+.sb-player.active {
+  background: linear-gradient(180deg, rgba(217, 180, 108, .16), rgba(217, 180, 108, .04));
+  box-shadow: inset 0 0 0 1px rgba(217, 180, 108, .24);
+}
+.sb-player.active::before {
+  left: 8px; right: 8px; top: auto; bottom: 0; height: 2px; width: auto; transform: none;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  opacity: 1;
+}
+.sb-name { font: 760 13.5px/1.1 system-ui, sans-serif; letter-spacing: .035em; color: var(--ink-soft); }
+.sb-player.active .sb-name { color: var(--ink); }
+.sb-score { font: 800 31px/1 system-ui, sans-serif; letter-spacing: -.045em; color: var(--ink); }
+.sb-player.active .sb-score { color: var(--gold); }
+.sb-marker { width: 6px; height: 6px; border: 0; background: rgba(255, 255, 255, .26); }
+.sb-player.active .sb-marker { width: 7px; height: 7px; background: var(--gold); box-shadow: 0 0 8px var(--gold); }
+.sb-mid {
+  border-left: 1px solid rgba(255, 255, 255, .08);
+  border-right: 1px solid rgba(255, 255, 255, .08);
+  margin: 3px 0; padding: 3px 14px;
+}
+.sb-state { font: 700 11px/1.2 system-ui, sans-serif; color: var(--gold); letter-spacing: .12em; }
+.sb-stat { color: var(--ink-mute); }
+.sb-stat b { color: var(--ink); }
+.sb-glabel, .sb-rules, .sb-rem { color: var(--ink-mute); letter-spacing: .04em; }
+.sb-tray .ball-icon { width: 15px; height: 15px; }
+
+/* controls: chamfered dark buttons with a fine metallic edge and a gold focus ring */
+.hud-btn {
+  border-radius: 11px;
+  background: linear-gradient(180deg, rgba(31, 34, 36, .9), rgba(13, 15, 17, .9));
+  border: 1px solid rgba(255, 255, 255, .14);
+  box-shadow: 0 5px 14px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .07);
+  font-weight: 680; letter-spacing: .025em;
+}
+@media (hover: hover) {
+  .hud-btn:hover { background: linear-gradient(180deg, rgba(48, 44, 36, .95), rgba(22, 20, 17, .95)); border-color: var(--line-gold); color: #fff7e8; }
+}
+.hud-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+#menu-btn { padding: 0 17px 0 14px; }
+#gulen-btn {
+  background: linear-gradient(180deg, rgba(43, 37, 25, .92), rgba(18, 16, 12, .94));
+  border-color: rgba(217, 180, 108, .46);
+  color: var(--gold);
+  padding: 0 15px;
+}
+#gulen-btn .label { min-width: 0; text-align: center; letter-spacing: .06em; }
+#gulen-btn .ico-glen { opacity: .95; }
+#score-toggle { border-radius: 9px; background: rgba(10, 12, 14, .86); }
+@media (max-width: 900px), (max-height: 500px) {
+  #menu-btn .label, #replay-btn .label, #help-btn .label, #sound-btn .label, #orient-btn .label, #cam-btn .label, #cam-btn .cam-prefix { display: none; }
+  #menu-btn, #replay-btn, #help-btn, #sound-btn, #orient-btn { padding: 0; width: 42px; min-width: 0; }
+  #gulen-btn { padding: 0 11px; width: auto; min-width: 0; gap: 6px; }
+  #gulen-btn .label { display: inline-block; font-size: 12.5px; }
+  #cam-btn { padding: 0 10px; min-width: 0; }
+  #hud { gap: 6px; }
+  #hud-right { gap: 4px; }
+  #scoreboard { border-radius: 9px; padding: 2px 4px; }
+  #scoreboard::before { left: 8px; right: 8px; height: 1.5px; }
+  .sb-player { border-radius: 5px; padding: 3px 7px 2px; }
+  .sb-score { font-size: 22px; }
+  .sb-name { font-size: 12px; }
+  .hud-btn { border-radius: 10px; }
+}
+@media (max-width: 380px) {
+  .sb-score { font-size: 19px; }
+  #gulen-btn .label { display: none; }
+  #gulen-btn { width: 36px; padding: 0; }
+}

@@ -199,7 +199,7 @@ export function buildLighting(t: Table, q: Quality, location: Location = 'club')
   const s = QUALITY[q]
   const group = new THREE.Group()
   group.name = 'lighting'
-  const warm = kelvinColor(location === 'miami' ? 4500 : location === 'dive' ? 3250 : LAMP_KELVIN)
+  const warm = kelvinColor(location === 'miami' ? 4500 : location === 'dive' ? 3250 : location === 'private' ? 4300 : LAMP_KELVIN)
   const H = spotHeight(t)
 
   // --- the shadow-casting key light ---------------------------------------------------------------------------
@@ -211,16 +211,16 @@ export function buildLighting(t: Table, q: Quality, location: Location = 'club')
   // fades out just past the table (a pool of light on the floor, the room stays dark)
   const half = (x: number, z: number) => Math.atan(Math.hypot(x, z) / H)
   const corner = half(t.length / 2 + 0.15, t.width / 2 + 0.15)
-  spot.angle = corner * 1.1
-  spot.penumbra = Math.min(0.5, Math.max(0.12, 1 - (half(t.length / 2, 0) * 1.06) / spot.angle))
+  spot.angle = corner * (location === 'private' ? 1.28 : 1.1)
+  spot.penumbra = Math.min(location === 'private' ? 0.62 : 0.5, Math.max(0.12, 1 - (half(t.length / 2, 0) * 1.06) / spot.angle))
   // illuminance on the cloth's centre ≈ intensity / H² (physical units, candela)
-  spot.intensity = (location === 'dive' ? 6.8 : 7) * H * H
+  spot.intensity = (location === 'dive' ? 6.8 : location === 'private' ? 7.15 : 7) * H * H
   group.add(spot, spot.target)
 
   // --- minimum ambient fill: a hemisphere light on every quality level (stronger on low and in the dark rooms) ----
   // low has no point lights, no shadow map and no post chain: without a fill the room and the table's edges fall to
   // near-black. The hemisphere light is cheap (no shadows, no specular) and keeps cloth, rails and balls readable.
-  const placeK = location === 'dive' ? 1.45 : location === 'miami' ? 1.2 : 1
+  const placeK = location === 'dive' ? 1.45 : location === 'miami' ? 1.2 : location === 'private' ? 1.55 : 1
   const lowK = q === 'low' ? 1.35 : 1
   const hemi = new THREE.HemisphereLight(0xfff2dd, 0x2a2018, FILL_INTENSITY * placeK * lowK)
   hemi.name = 'fill-hemi'

@@ -142,6 +142,52 @@ function makeWear(kind: 'pool' | 'snooker', q: Quality): THREE.CanvasTexture {
   return t
 }
 
+/** Clean, close-woven worsted cloth for the private room: 2048×1024 for high/ultra (no blotchy wear, no seams). */
+export function cleanClothTexture(kind: 'pool' | 'snooker', q: Quality): THREE.CanvasTexture {
+  return cached(`clean-${kind}-${q}`, () => makeCleanCloth(kind, q))
+}
+
+function makeCleanCloth(kind: 'pool' | 'snooker', q: Quality): THREE.CanvasTexture {
+  const w = q === 'low' ? 1024 : q === 'medium' ? 2048 : 2048
+  const h = w / 2
+  const [c, g] = canvas(w, h)
+  const r = rand(kind === 'pool' ? 71 : 79)
+  // bright, even ground: only a whisper of nap variation keeps it from looking like flat plastic
+  g.fillStyle = 'rgb(232,232,232)'
+  g.fillRect(0, 0, w, h)
+  for (let i = 0; i < 30; i++) blob(g, r() * w, r() * h, w * (0.06 + r() * 0.18), h * (0.04 + r() * 0.16), r() < 0.5 ? 220 : 242, 0.14)
+  // fine woven micro-structure: short horizontal threads with a tiny vertical weft every few pixels
+  const step = q === 'low' ? 4 : 3
+  const len = q === 'low' ? 8 : 10
+  for (let y = 0; y < h; y += step) {
+    g.fillStyle = y % (step * 2) === 0 ? 'rgba(255,255,255,0.10)' : 'rgba(130,130,130,0.075)'
+    for (let x = (y / step) % 2 === 0 ? 0 : len / 2; x < w; x += len) g.fillRect(x, y, len * 0.6, 1)
+  }
+  if (q !== 'low') {
+    g.fillStyle = 'rgba(255,255,255,0.045)'
+    for (let x = 0; x < w; x += 6) g.fillRect(x, 0, 1, h)
+  }
+  // subtle soft nap sheen down the centre, no dirt, no chalk, no repair seams
+  const sheen = g.createLinearGradient(0, 0, 0, h)
+  sheen.addColorStop(0, 'rgba(255,255,255,0.05)')
+  sheen.addColorStop(0.5, 'rgba(255,255,255,0)')
+  sheen.addColorStop(1, 'rgba(255,255,255,0.05)')
+  g.fillStyle = sheen
+  g.fillRect(0, 0, w, h)
+  const edge = g.createLinearGradient(0, 0, 0, h)
+  edge.addColorStop(0, 'rgba(30,24,20,0.08)')
+  edge.addColorStop(0.06, 'rgba(30,24,20,0)')
+  edge.addColorStop(0.94, 'rgba(30,24,20,0)')
+  edge.addColorStop(1, 'rgba(30,24,20,0.08)')
+  g.fillStyle = edge
+  g.fillRect(0, 0, w, h)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.channel = 1
+  t.anisotropy = Math.max(8, texSpec(q).anisotropy)
+  return t
+}
+
 /** Pocket net: a diamond lattice of dark cord on transparent ground (used with alphaTest), `perMetre` cells. */
 export function netTexture(perMetre: number): THREE.CanvasTexture {
   return cached(`net-${perMetre}`, () => makeNet(perMetre))

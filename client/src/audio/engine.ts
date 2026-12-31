@@ -360,6 +360,28 @@ export class Synth {
     layer(this.noise.white, 1700, 2.2, 0.0035, 0.0015, 0.29)
   }
 
+  /** The private room: a barely-there, quiet air tone with no chatter and no clinks. */
+  startRoomQuiet(when = 0): void {
+    const ctx = this.ctx
+    const src = ctx.createBufferSource()
+    src.buffer = this.noise.brown
+    src.loop = true
+    const f = ctx.createBiquadFilter()
+    f.type = 'lowpass'
+    f.frequency.value = 240
+    f.Q.value = 0.4
+    const g = ctx.createGain()
+    g.gain.value = 0.012
+    const lfo = ctx.createOscillator()
+    lfo.frequency.value = 0.08
+    const d = ctx.createGain()
+    d.gain.value = 0.003
+    lfo.connect(d).connect(g.gain)
+    src.connect(f).connect(g).connect(this.mix.room)
+    src.start(when)
+    lfo.start(when)
+  }
+
   /** A glass clink (two glasses touching): inharmonic high partials, ringing briefly. */
   clink(when: number, level = 0.012): void {
     if (this.mix.silent) return
@@ -439,7 +461,7 @@ export function createAudio(o: AudioDeps) {
 
   function scheduleClink(): void {
     clinkTimer = setTimeout(() => {
-      if (ambience && on && ctx && synth && ctx.state === 'running' && !win.document.hidden) {
+      if (ambience && on && ctx && synth && location !== 'private' && ctx.state === 'running' && !win.document.hidden) {
         const at = ctx.currentTime + 0.02
         if (!amb?.clink(at)) synth.clink(at, 0.008 + 0.008 * Math.random())
       }
@@ -449,6 +471,11 @@ export function createAudio(o: AudioDeps) {
 
   /** Starts or switches the recorded room for `location`; falls back to the synthetic room when offline before first visit. */
   function startAmbience(c: AudioContext, s: Synth, loc: Location = location): void {
+    // The private room is deliberately quiet: no recorded club murmur, no chatter, no glass clinks.
+    if (loc === 'private') {
+      s.startRoomQuiet()
+      return
+    }
     const fetchFn = win.fetch?.bind(win)
     if (!fetchFn || typeof c.decodeAudioData !== 'function') {
       s.startRoom()

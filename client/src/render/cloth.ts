@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { Table } from '../../../shared/sim/index.ts'
 import type { Quality } from './quality.ts'
 import { tableDims } from './table-geom.ts'
-import { clothWearTexture, loadSurface } from './textures.ts'
+import { cleanClothTexture, clothWearTexture, loadSurface } from './textures.ts'
 
 /** Tournament green (pool) and the slightly darker snooker green, both towards blue-green: the 3800 K key pulls them warm. */
 export const CLOTH_COLOR = { pool: 0x175f40, snooker: 0x114f42 } as const
@@ -314,12 +314,13 @@ export function clothMaterial(
   kind: 'pool' | 'snooker',
   q: Quality,
   normalScale: number = CLOTH_NORMAL.bed,
-  style: 'club' | 'dive' | 'miami' | boolean = 'club',
+  style: 'club' | 'private' | 'dive' | 'miami' | boolean = 'club',
   table?: Table,
 ): THREE.MeshPhysicalMaterial {
   const mode = style === true ? 'dive' : style === false ? 'club' : style
   const worn = mode === 'dive'
   const miami = mode === 'miami'
+  const clean = mode === 'private'
   const base = new THREE.Color(
     worn
       ? kind === 'pool'
@@ -329,23 +330,27 @@ export function clothMaterial(
         ? kind === 'pool'
           ? 0x1482a8
           : 0x107196
-        : CLOTH_COLOR[kind],
+        : clean
+          ? kind === 'pool'
+            ? 0x145b3e
+            : 0x10503f
+          : CLOTH_COLOR[kind],
   )
   // sheen in the cloth's own hue, a little lighter: a rim glow along the fibres, not a pale haze
-  const sheen = base.clone().multiplyScalar(worn ? 1.24 : miami ? 1.45 : 1.35)
+  const sheen = base.clone().multiplyScalar(worn ? 1.24 : miami ? 1.45 : clean ? 1.32 : 1.35)
   const { normalMap } = loadSurface('cloth', q, 5)
   const m = new THREE.MeshPhysicalMaterial({
     color: base,
-    roughness: worn ? 0.95 : miami ? 0.9 : 0.93,
+    roughness: worn ? 0.95 : miami ? 0.9 : clean ? 0.92 : 0.93,
     metalness: 0,
     // wool fibres scatter, they do not mirror: at grazing angles a full Fresnel specular laid the warm key and the
     // bar HDRI over the green as a grey-orange film (the olive drift seen in low spectator views)
-    specularIntensity: worn ? 0.28 : miami ? 0.42 : 0.35,
-    envMapIntensity: worn ? 0.42 : 0.5,
-    sheen: worn ? 0.34 : miami ? 0.62 : CLOTH_SHEEN[kind],
+    specularIntensity: worn ? 0.28 : miami ? 0.42 : clean ? 0.34 : 0.35,
+    envMapIntensity: worn ? 0.42 : clean ? 0.54 : 0.5,
+    sheen: worn ? 0.34 : miami ? 0.62 : clean ? 0.56 : CLOTH_SHEEN[kind],
     sheenColor: sheen,
     sheenRoughness: worn ? 0.68 : miami ? 0.45 : 0.51,
-    map: worn ? diveWearTexture(table) : clothWearTexture(kind, q),
+    map: worn ? diveWearTexture(table) : clean ? cleanClothTexture(kind, q) : clothWearTexture(kind, q),
     vertexColors: true,
   })
   if (normalMap) {

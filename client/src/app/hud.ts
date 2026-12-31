@@ -261,12 +261,10 @@ export function createHud(o: HudOptions) {
       }
     }
     if (glenBtn) {
-      const cur = o.guideLen?.() ?? 'default'
-      const label = t(GUIDE_LEN_KEY[cur])
-      text(glenBtn.querySelector('.label')!, label)
-      attr(glenBtn, 'aria-label', `${t('hud.guideLen')}: ${label}`)
+      // The button only says what it is (the line-length stage is not shown as text): tap cycles the length in place.
+      text(glenBtn.querySelector('.label')!, t('hud.guideLen'))
+      attr(glenBtn, 'aria-label', t('hud.guideLenKey'))
       attr(glenBtn, 'title', t('hud.guideLenKey'))
-      attr(glenBtn, 'data-glen', cur)
     }
     text(menuBtn.querySelector('.label')!, t('hud.menu'))
     attr(menuBtn, 'aria-label', t('hud.menu'))

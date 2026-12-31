@@ -1438,44 +1438,44 @@ function tableMaterials(t: Table, q: Quality, location: Location = 'club'): Reco
   const miami = location === 'miami'
   return {
     // snooker: the rail's underside over the frieze notches (plain dark wood, seen only from below)
-    underside: new THREE.MeshStandardMaterial({ name: 'underside', color: dive ? 0x18110c : miami ? 0x120e1a : 0x2a1a12, roughness: 0.88 }),
+    underside: new THREE.MeshStandardMaterial({ name: 'underside', color: dive ? 0x18110c : miami ? 0x120e1a : location === 'private' ? 0x2a1a12 : 0x2a1a12, roughness: 0.88 }),
     cloth: clothMaterial(t.kind, q, CLOTH_NORMAL.bed, location, t),
     cushion: clothMaterial(t.kind, q, CLOTH_NORMAL.cushion, location, t),
     wood: new THREE.MeshPhysicalMaterial({
       name: 'wood',
-      color: dive ? 0x5c3c24 : miami ? 0x181422 : t.kind === 'pool' ? 0xc4826a : 0xb07454,
+      color: dive ? 0x5c3c24 : miami ? 0x181422 : location === 'private' ? 0x905f3e : t.kind === 'pool' ? 0xc4826a : 0xb07454,
       map: miami ? null : wood.map,
       normalMap: miami ? null : wood.normalMap,
       normalScale: new THREE.Vector2(.29, .29),
-      roughness: dive ? 0.52 : miami ? 0.14 : 0.45,
+      roughness: dive ? 0.52 : miami ? 0.14 : location === 'private' ? 0.34 : 0.45,
       metalness: miami ? 0.16 : 0,
       clearcoat: dive ? 0.36 : 1,
-      clearcoatRoughness: dive ? 0.38 : miami ? 0.04 : 0.07,
+      clearcoatRoughness: dive ? 0.38 : miami ? 0.04 : location === 'private' ? 0.06 : 0.07,
     }),
     plate: t.kind === 'pool'
       ? // aged, darker brass: a bright polished plate mirrored the lamp's diffuser and, seen from the tv camera across a
         // middle pocket, read as a yellow ball lying in the hole (2026-11-24)
         new THREE.MeshPhysicalMaterial({
           name: 'brass',
-          color: dive ? 0x6b5130 : miami ? 0xd4a459 : 0x5e4527,
+          color: dive ? 0x6b5130 : miami ? 0xd4a459 : location === 'private' ? 0xb89355 : 0x8a6b3f,
           metalness: dive ? 0.88 : miami ? 0.96 : 1,
-          roughness: dive ? 0.42 : miami ? 0.24 : 0.55,
+          roughness: dive ? 0.42 : miami ? 0.24 : location === 'private' ? 0.3 : 0.42,
           roughnessMap: brushedTexture(),
         })
       : new THREE.MeshPhysicalMaterial({
           name: 'iron',
-          color: dive ? 0x35302c : miami ? 0xcfa058 : 0x34322f,
+          color: dive ? 0x35302c : miami ? 0xcfa058 : location === 'private' ? 0x9d8b6c : 0x4b4640,
           metalness: dive ? 0.86 : miami ? 0.94 : 1,
-          roughness: dive ? 0.46 : miami ? 0.26 : 0.42,
+          roughness: dive ? 0.46 : miami ? 0.26 : location === 'private' ? 0.3 : 0.38,
           roughnessMap: brushedTexture(),
         }),
     leather: new THREE.MeshPhysicalMaterial({
       name: 'leather',
-      color: dive ? 0x3e2418 : miami ? 0x2d1428 : 0x5a3e30,
+      color: dive ? 0x3e2418 : miami ? 0x2d1428 : location === 'private' ? 0x8a5b3f : 0x76503b,
       map: leather.map,
       normalMap: leather.normalMap,
-      roughness: dive ? 0.54 : miami ? 0.36 : 0.5,
-      clearcoat: dive ? 0.28 : miami ? 0.46 : 0.3,
+      roughness: dive ? 0.54 : miami ? 0.36 : location === 'private' ? 0.42 : 0.46,
+      clearcoat: dive ? 0.28 : miami ? 0.46 : location === 'private' ? 0.45 : 0.36,
       clearcoatRoughness: dive ? 0.44 : 0.35,
       side: THREE.DoubleSide,
     }),
@@ -1489,7 +1489,7 @@ function tableMaterials(t: Table, q: Quality, location: Location = 'club'): Reco
         : // a light cord with open mesh (alpha map): the ball deep in the net is seen through it from the side
           new THREE.MeshStandardMaterial({ name: 'net', color: 0x6a5440, alphaMap: netTexture(40), alphaTest: 0.5, roughness: 0.9, side: THREE.DoubleSide }),
     // pool's ball return: a dark, matt felt lining the tray, so the balls' colours read
-    lining: new THREE.MeshStandardMaterial({ name: 'lining', color: dive ? 0x1e1813 : miami ? 0x0f2736 : 0x2e231c, roughness: 0.94 }),
+    lining: new THREE.MeshStandardMaterial({ name: 'lining', color: dive ? 0x1e1813 : miami ? 0x0f2736 : location === 'private' ? 0x33271f : 0x2e231c, roughness: 0.94 }),
     pearl: new THREE.MeshPhysicalMaterial({
       name: 'pearl',
       color: dive ? 0xb89658 : miami ? 0xebfbff : 0xf3eee2,
