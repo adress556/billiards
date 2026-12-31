@@ -28,6 +28,7 @@ import type { AiLevel } from '../../shared/ai/index.ts'
 import type { Player } from '../../shared/game/index.ts'
 import type { Stage } from './app/stage.ts'
 import { createSpinUi } from './ui/spin.ts'
+import { createAimScale } from './ui/aim-scale.ts'
 import { bindZoom } from './input/zoom.ts'
 import { createBadges } from './ui/badges.ts'
 import { createTrajOverlay } from './ui/traj-overlay.ts'
@@ -580,6 +581,13 @@ const spinUi = createSpinUi(document.getElementById('spin-ui')!, {
   reset: () => host.session.resetSpin(), spinMax: host.session.spinMax,
   stickyThumb: params.get('debug') === '1' && params.get('stickythumb') === '1',
 })
+const aimScale = createAimScale(document.getElementById('aim-scale')!, {
+  read: () => {
+    const s = host.session.read()
+    return { angle: s.angle, snapped: s.snapped }
+  },
+  nudge: (deg) => host.session.nudgeAim(deg),
+})
 bindCameraKey(cycleCam, blocked)
 bindHelpKey(() => openTour(), blocked)
 /**
@@ -670,7 +678,7 @@ const uiDeps = {
   camera, fixedView: view !== null, hudHidden, reduced: () => vw.reducedMotion.matches, guideLevel: () => guideLevel, cheat: () => cheat,
   trajOverlay: createTrajOverlay(document.getElementById('traj-overlay')!, document.getElementById('traj-verdict')),
   menuUp: () => menuUp, opponentOverview: (on: boolean) => { rig.opponentOverview = on },
-  chosenCam: () => vw.chosen, setCam, hud, flow, spin: spinUi,
+  chosenCam: () => vw.chosen, setCam, hud, flow, spin: spinUi, aimScale,
   badges: createBadges(document.getElementById('play-badges')!), measureSafe: () => vw.measureSafe(hudHidden),
   // reads the camera's matrices only; layout and style when the camera has stopped, the window changed or the board was rebuilt
   pocketMask: () => {

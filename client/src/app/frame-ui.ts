@@ -25,6 +25,7 @@ export interface FrameUiDeps {
   hud: ReturnType<typeof createHud>
   flow: ReturnType<typeof createFlow>
   spin: { update(visible: boolean): void }
+  aimScale: { update(visible: boolean): void }
   badges: { frame(s: { slow: boolean; replaying: boolean }): void }
   /** Measures the HUD over the picture for the overview cameras (not while a stroke plays: nothing moves then). */
   measureSafe: () => void
@@ -55,6 +56,7 @@ export function frameUi(d: FrameUiDeps, ts: TableScene, s: Session, time: number
   ts.marker.showPocket(d.fixedView || busy ? null : s.calledPocket())
   ts.marker.update(time, d.reduced())
   d.spin.update(!d.hudHidden && s.canAim())
+  d.aimScale.update(!d.hudHidden && !d.menuUp() && s.canAim())
   if (!d.hudHidden) d.badges.frame({ slow: s.slow, replaying: s.replaying })
   d.flow.frame(busy)
   const menu = d.menuUp()

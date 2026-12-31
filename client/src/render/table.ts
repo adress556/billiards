@@ -570,7 +570,11 @@ function addPocket(geo: Record<'cloth' | 'leather' | 'net' | 'underside', Geo>, 
       return { x: q.x + u.x * wrap * Math.sin(a), y: q.y + u.y * wrap * Math.sin(a), z: -wrap * (1 - Math.cos(a)) }
     }))
   }
-  geo.cloth.grid(wrapRows, { hint: { x: 0, y: 0, z: 1 }, shade: [1, 0.9, 0.75, 0.6, 0.5] })
+  geo.cloth.grid(wrapRows, {
+    hint: { x: 0, y: 0, z: 1 },
+    // a crisp dark lip into the pocket: the bright cloth stops sharply at the hole instead of fading gently
+    shade: t.kind === 'pool' ? [1, 0.82, 0.54, 0.3, 0.14] : [1, 0.9, 0.75, 0.58, 0.42],
+  })
   const wrapped = wrapRows[wrapRows.length - 1]!
   // lining columns: the rim at rail height, then the wrapped front edge
   const cols: P3[] = [
@@ -727,6 +731,17 @@ function addDiamonds(g: Geo, t: Table): void {
     for (const sx of [-1, 1]) rhomb(sx * (hx + mid), -hy + (k * t.width) / 4, 'y')
 }
 
+/** Pool: a small pearl dot at the centre of every pocket mouth, so the exact pot target reads clearly from any camera. */
+function addPocketCenters(g: Geo, t: Table): void {
+  const z = 0.0008
+  for (const p of t.pockets) {
+    const r = Math.max(0.008, Math.min(0.014, p.r * 0.24))
+    const pts: Vec2[] = []
+    for (let k = 0; k < 20; k++) pts.push({ x: p.c.x + r * Math.cos((2 * Math.PI * k) / 20), y: p.c.y + r * Math.sin((2 * Math.PI * k) / 20) })
+    g.flat(pts, [], z)
+  }
+}
+
 /** Custom Miami Vice faceted crystal diamond inlays set into the piano-black wood rails flanking every pocket. */
 function addMiamiPocketDiamonds(g: Geo, t: Table): void {
   const d = tableDims(t)
@@ -834,6 +849,7 @@ export function buildTable(t: Table, q: Quality, location: Location = 'club'): T
   }
   if (t.kind === 'pool') {
     addDiamonds(geo.pearl, t)
+    addPocketCenters(geo.pearl, t)
     addReturn(geo, t)
   }
   if (location === 'miami') addMiamiPocketDiamonds(geo.pearl, t)
@@ -1441,12 +1457,14 @@ function tableMaterials(t: Table, q: Quality, location: Location = 'club'): Reco
   const rich = !dive && !miami ? mahogany : null
   const brass = new THREE.MeshPhysicalMaterial({
     name: 'brass',
-    color: dive ? 0x6b5130 : miami ? 0xd4a459 : location === 'private' ? 0xe0b76a : 0xd9ac60,
-    metalness: dive ? 0.88 : miami ? 0.96 : 0.72,
-    roughness: dive ? 0.42 : miami ? 0.24 : 0.32,
-    clearcoat: 0.25,
-    clearcoatRoughness: 0.28,
-    envMapIntensity: 1.25,
+    // bright satin tournament gold: reads as a crisp pale frame round the pure black pockets, like a mobile pool table
+    color: dive ? 0x6b5130 : miami ? 0xd4a459 : location === 'private' ? 0xf1cf8f : 0xf0ce8a,
+    metalness: dive ? 0.88 : miami ? 0.96 : 0.42,
+    roughness: dive ? 0.42 : miami ? 0.24 : 0.28,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.24,
+    envMapIntensity: 1.15,
+    ...(dive || miami ? {} : { emissive: 0x3a2a10, emissiveIntensity: 0.16 }),
   })
   return {
     // snooker: the rail's underside over the frieze notches (plain dark wood, seen only from below)
@@ -1483,21 +1501,22 @@ function tableMaterials(t: Table, q: Quality, location: Location = 'club'): Reco
         }),
     leather: new THREE.MeshPhysicalMaterial({
       name: 'leather',
-      color: dive ? 0x3e2418 : miami ? 0x2d1428 : t.kind === 'snooker' ? 0xf2e8d4 : location === 'private' ? 0x1d1611 : 0x0e0b09,
+      // pool: near-black throat so the mouth reads as one deep black cup; the ivory/pale roll lip still catches light
+      color: dive ? 0x3e2418 : miami ? 0x2d1428 : t.kind === 'snooker' ? 0xf2e8d4 : location === 'private' ? 0x14100c : 0x070606,
       map: t.kind === 'snooker' && !dive && !miami ? null : leather.map,
       normalMap: leather.normalMap,
       normalScale: new THREE.Vector2(.7, .7),
-      roughness: dive ? 0.54 : miami ? 0.36 : t.kind === 'snooker' ? 0.38 : 0.6,
-      specularIntensity: t.kind === 'snooker' ? 1 : 0.35,
-      clearcoat: dive ? 0.28 : miami ? 0.46 : t.kind === 'snooker' ? 0.55 : 0.06,
+      roughness: dive ? 0.54 : miami ? 0.36 : t.kind === 'snooker' ? 0.38 : 0.58,
+      specularIntensity: t.kind === 'snooker' ? 1 : 0.28,
+      clearcoat: dive ? 0.28 : miami ? 0.46 : t.kind === 'snooker' ? 0.55 : 0.05,
       clearcoatRoughness: 0.32,
-      envMapIntensity: t.kind === 'snooker' ? 1 : 0.35,
+      envMapIntensity: t.kind === 'snooker' ? 1 : 0.24,
       side: THREE.DoubleSide,
     }),
     net: t.kind === 'pool'
-      ? // pool: the tube under the leather and the chute's floor the ball lands on (and the inside of the ball return's
-        // hood) — a deep, dark hole, faintly seen in the lamp's light
-        new THREE.MeshStandardMaterial({ name: 'hole', color: 0x16110d, roughness: 0.88, side: THREE.DoubleSide })
+      ? // pool: a guaranteed pure-black hole (unlit basic material) so the pocket mouth and the centre dot read sharply;
+        // this also covers the tube, the ball-return floor and the inside of the return's hood
+        new THREE.MeshBasicMaterial({ name: 'hole', color: 0x000000, side: THREE.DoubleSide })
       : // snooker's net hangs from the leather throat in a notch of the frieze: a light cord (white net bags)
         oldPocketsOn()
         ? new THREE.MeshStandardMaterial({ name: 'net', color: 0x2a201a, roughness: 0.9, side: THREE.DoubleSide }) // `&oldpocket=1`: the closed cup

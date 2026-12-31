@@ -637,6 +637,42 @@ legend { padding: 0; margin-bottom: var(--gap-label); font: 650 12px/1 system-ui
   #spin-reset svg { width: 13px; height: 13px; }
 }
 
+/* --- aiming scale: fine degree ruler + 0.2° nudge buttons, bottom centre --- */
+#aim-scale { position: fixed; z-index: 6; left: 50%; bottom: calc(var(--safe-b) + 10px); transform: translateX(-50%); display: grid; grid-template-columns: 38px minmax(0, 1fr) 38px; grid-template-areas: "top top top" "left ruler right"; gap: 4px 6px; align-items: center; width: clamp(220px, 34vw, 360px); max-width: calc(100vw - 2 * var(--safe-r) - 24px); padding: 6px 8px 7px; border-radius: 14px; background: rgba(20, 16, 12, .78); border: 1px solid rgba(241, 236, 226, .24); box-shadow: 0 6px 20px rgba(0, 0, 0, .34); backdrop-filter: blur(6px); user-select: none; -webkit-user-select: none; }
+#aim-scale.off { visibility: hidden; pointer-events: none; }
+#aim-scale .aim-top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 16px; padding: 0 2px; }
+#aim-angle { color: #f6f1e6; font: 700 13px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+#aim-snap { display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px; background: rgba(240, 194, 122, .16); border: 1px solid rgba(240, 194, 122, .55); color: #f0c27a; font: 650 10px/1.2 system-ui, sans-serif; white-space: nowrap; }
+#aim-snap::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: #f0c27a; box-shadow: 0 0 6px #f0c27a; }
+#aim-snap.off { display: none; }
+.aim-nudge { display: grid; place-items: center; width: 38px; height: 44px; padding: 0; border-radius: 10px; border: 1px solid rgba(241, 236, 226, .24); background: rgba(241, 236, 226, .07); color: #f1ece2; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.aim-nudge svg { width: 20px; height: 20px; pointer-events: none; }
+#aim-left { grid-area: left; }
+#aim-right { grid-area: right; }
+@media (hover: hover) { .aim-nudge:hover { border-color: #f0c27a; color: #f0c27a; background: rgba(240, 194, 122, .12); } }
+.aim-nudge:active { background: rgba(240, 194, 122, .22); color: #f0c27a; transform: scale(.96); }
+.aim-nudge:focus-visible { outline: 2px solid #f0c27a; outline-offset: 2px; }
+#aim-ruler { grid-area: ruler; position: relative; height: 44px; min-width: 0; border-radius: 9px; border: 1px solid rgba(241, 236, 226, .16); background: linear-gradient(180deg, rgba(10, 8, 6, .55), rgba(10, 8, 6, .3)); overflow: hidden; cursor: ew-resize; touch-action: none; }
+#aim-ruler:focus-visible { outline: 2px solid #f0c27a; outline-offset: 2px; }
+#aim-ruler-canvas { display: block; width: 100%; height: 100%; pointer-events: none; }
+@media (max-width: 700px) {
+  #aim-scale { width: clamp(200px, 40vw, 300px); padding: 5px 6px 6px; grid-template-columns: 36px minmax(0, 1fr) 36px; gap: 3px 5px; }
+  #aim-angle { font-size: 12px; }
+  .aim-nudge { width: 36px; height: 42px; }
+  #aim-ruler { height: 42px; }
+}
+@media (max-height: 500px) and (pointer: coarse) and (orientation: landscape) {
+  #aim-scale { bottom: calc(var(--safe-b) + 6px); width: clamp(200px, 36vw, 300px); padding: 4px 6px 5px; grid-template-columns: 34px minmax(0, 1fr) 34px; }
+  .aim-nudge { width: 34px; height: 40px; }
+  #aim-ruler { height: 40px; }
+  #aim-angle { font-size: 12px; }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  #aim-scale { bottom: calc(var(--safe-b) + 8px); }
+  .aim-nudge { height: 46px; touch-action: none; }
+}
+@media (prefers-reduced-motion: reduce) { .aim-nudge { transition: none; } }
+
 /* --- ball in hand on a touch screen: the second step (confirm the dragged cue ball), bottom centre, clear of the
    actions on the left and the spin panel on the right --- */
 #place-confirm { position: fixed; z-index: 7; left: 50%; bottom: calc(var(--safe-b) + 10px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; width: max-content; max-width: min(78vw, 320px); pointer-events: none; }
@@ -1026,6 +1062,7 @@ body.online { --banner-top: calc(var(--safe-t) + 112px); }
 html.native-app #hud,
 html.native-app #modal-root,
 html.native-app #spin-ui,
+html.native-app #aim-scale,
 html.native-app #actions,
 html.native-app #hint,
 html.native-app #repick-hint,

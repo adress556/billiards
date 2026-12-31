@@ -300,6 +300,15 @@ export function createSession(d: SessionDeps) {
     if (d.padPower?.() && aim.padArmed) return aim.padPull
     return aim.state.pull >= CANCEL_PULL ? aim.state.pull : PREVIEW_PULL
   }
+  /**
+   * The pull the geometric aim guide uses: while a finger / mouse / key is drawing the cue back it stays at the
+   * nominal preview power, so power tremor or the pull itself can never waggle the aim line (the secret trajectory
+   * preview still follows the real power). At rest it is the same as `previewPull`.
+   */
+  function guidePull(): number {
+    if (gesture !== null || keyPulling) return PREVIEW_PULL
+    return previewPull()
+  }
   const activeCall = (): number | null => (shots instanceof ShotController ? shots.call : null)
   function snapField(): { targets: readonly SnapTarget[]; hazards: readonly HazardZone[] } {
     const p = cuePos()
@@ -321,6 +330,26 @@ export function createSession(d: SessionDeps) {
     const { targets, hazards } = snapField()
     const curVerdict = trajCache?.data.verdict ?? 'neutral'
     aim.setDir(magnet.turn(aim.state.dir, angle, fine, targets, hazards, curVerdict, fromPointer ? 2.2 : 1))
+  }
+  /** Points the cue straight from the cue ball to the spot tapped on the cloth (a tapped ball: to its exact centre). */
+  function aimAt(p: Vec2, ball: number | null = null): void {
+    if (!canAim()) return
+    const c = cuePos()
+    const hit = ball !== null && ball !== 0 ? snap.balls.find((b) => b.id === ball) : null
+    const target = hit ?? p
+    const dx = target.x - c.x
+    const dy = target.y - c.y
+    if (Math.hypot(dx, dy) < table.R * 0.8) return
+    magnet.reset()
+    aim.setDir({ x: dx, y: dy })
+    aimChanged()
+  }
+  /** Fine nudge from the aim scale: exact radians, bypassing the magnetic pull-in and the 10x fine multiplier. */
+  function nudgeAimRad(angle: number): void {
+    if (!canAim()) return
+    magnet.reset()
+    aim.turn(angle, false)
+    aimChanged()
   }
   function trajectory(): TrajectoryData | null {
     if (!canAim()) return null
@@ -364,7 +393,7 @@ export function createSession(d: SessionDeps) {
     // elevation and the pre-rolled miscue, then simulates to the first contact and a short look-ahead so the
     // object-ball and cue-ball directions match the real simulation at every power and spin setting.
     const g = shots.game
-    const pull = previewPull()
+    const pull = guidePull()
     const raw = aimToShot({ ...s, pull })
     const effPower = effectivePower(g, power(pull))
     const preset = d.guideLen?.() ?? 'default'
@@ -1033,6 +1062,7 @@ export function createSession(d: SessionDeps) {
           turnAim(angle, fine, true)
           aimChanged()
         },
+        aimAt: (p, ball) => aimAt(p, ball ?? null),
         pull: (m) => pull.move(m),
         release: (atNow) => pull.release(atNow === true),
         cancel: () => pull.cancel(),
@@ -1494,6 +1524,11 @@ export function createSession(d: SessionDeps) {
       aim.reset()
       aimChanged()
     },
+    /** Fine aim nudge in degrees (the on-screen aiming scale): positive turns the cue left on screen, negative right. */
+    nudgeAim(deg: number): void {
+      if (!Number.isFinite(deg) || deg === 0) return
+      nudgeAimRad((deg * Math.PI) / 180)
+    },
     /** Exports the current local game position & aim for sessionStorage reload persistence. */
     exportState(): { game: Game; pots?: readonly PotEntry[]; trainPots?: readonly PotEntry[]; aim: { dir: Vec2; a: number; b: number; elev: number } } {
       const s = aim.state
@@ -1579,7 +1614,12 @@ export function createSession(d: SessionDeps) {
     read: () => {
       const pull = d.padPower?.() ? aim.padPull : aim.state.pull > 0 ? aim.state.pull : null
       const pct = pull === null ? null : displayPowerPercent(effectivePower(shots.game, power(pull)))
-      return { a: aim.state.a, b: aim.state.b, elev: aim.state.elev, wish: aim.wished, min: aim.min, power: pct }
+      return {
+        a: aim.state.a, b: aim.state.b, elev: aim.state.elev, wish: aim.wished, min: aim.min, power: pct,
+        // aiming scale: current direction (rad, sim space) and whether the magnetic detent holds a pocket / good line
+        angle: Math.atan2(aim.state.dir.y, aim.state.dir.x),
+        snapped: magnet.snapped,
+      }
     },
     debugState: () => (interactive ? { ...aim.state, min: aim.min, wish: aim.wished, owner: people.owner, padPull: aim.padPull, ...pullAxis(), cueVisible: cueView() !== null, striking: strike !== null } : null),
     /**

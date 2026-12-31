@@ -4,8 +4,8 @@ import type { Quality } from './quality.ts'
 import { tableDims } from './table-geom.ts'
 import { clothNormalMap, cleanClothTexture, clothWearTexture, loadSurface } from './textures.ts'
 
-/** Tournament green (pool) and the slightly darker snooker green, both towards blue-green: the 3800 K key pulls them warm. */
-export const CLOTH_COLOR = { pool: 0x22632b, snooker: 0x217030 } as const
+/** Bright tournament green (pool) and the slightly darker snooker green, both towards blue-green: the 3800 K key pulls them warm. */
+export const CLOTH_COLOR = { pool: 0x246e32, snooker: 0x217030 } as const
 /** Sheen strength: the snooker cloth's sheen drifted it towards olive under the warm key, it gets less. */
 export const CLOTH_SHEEN = { pool: 0.5, snooker: 0.4 } as const
 

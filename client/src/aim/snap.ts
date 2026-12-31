@@ -199,11 +199,12 @@ export class MagneticSnap {
       return { x: Math.cos(a), y: Math.sin(a) }
     }
 
-    // Clear release cooldown once the cue has moved cleanly away from the released detent
+    // Clear release cooldown once the cue has moved cleanly away from the released detent. The verdict comes from
+    // a throttled trajectory cache while dragging, so a stale 'neutral'/'good' flip must never release the cooldown.
     if (this.releasedTarget && Math.abs(wrapAngle(curAngle - this.releasedTarget.angle)) > SNAP_ATTRACT) {
       this.releasedTarget = null
     }
-    if (this.releasedAngle !== null && (curVerdict !== 'good' || Math.abs(wrapAngle(curAngle - this.releasedAngle)) > RELEASE_CLEAR)) {
+    if (this.releasedAngle !== null && Math.abs(wrapAngle(curAngle - this.releasedAngle)) > RELEASE_CLEAR) {
       this.releasedAngle = null
     }
 
@@ -227,28 +228,24 @@ export class MagneticSnap {
       return { x: Math.cos(a), y: Math.sin(a) }
     }
 
-    // 1b. Currently locked onto a physics-verified hit (bank/combo/cut shot where verdict === 'good')
+    // 1b. Currently locked onto a physics-verified hit (bank/combo/cut shot where verdict === 'good'). The verdict
+    // sample is throttled (50–220 ms) while aiming, so only a deliberate push past the exit releases the detent.
     if (this.verdictLock) {
-      if (curVerdict !== 'good') {
-        this.verdictLock = null
-        this.escape = 0
-      } else {
-        this.barrier = 0
-        this.barrierHazard = null
-        this.escape += step
-        if (Math.abs(this.escape) < verdictExit) {
-          this.prevVerdict = curVerdict
-          return this.verdictLock.dir
-        }
-        // Clean break-free from the hit detent
-        const outDir = Math.sign(this.escape) || 1
-        const a = this.verdictLock.angle + outDir * 0.018 + (this.escape - outDir * verdictExit)
-        this.releasedAngle = this.verdictLock.angle
-        this.verdictLock = null
-        this.escape = 0
+      this.barrier = 0
+      this.barrierHazard = null
+      this.escape += step
+      if (Math.abs(this.escape) < verdictExit) {
         this.prevVerdict = curVerdict
-        return { x: Math.cos(a), y: Math.sin(a) }
+        return this.verdictLock.dir
       }
+      // Clean break-free from the hit detent
+      const outDir = Math.sign(this.escape) || 1
+      const a = this.verdictLock.angle + outDir * 0.018 + (this.escape - outDir * verdictExit)
+      this.releasedAngle = this.verdictLock.angle
+      this.verdictLock = null
+      this.escape = 0
+      this.prevVerdict = curVerdict
+      return { x: Math.cos(a), y: Math.sin(a) }
     }
 
     // 1c. Just entered a physics-verified hit ('good') -> snap cleanly into detent!
