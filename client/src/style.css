@@ -1,4 +1,4 @@
-html, body { margin: 0; height: 100%; height: 100dvh; background: #0d1a14; color: #e8efe9; font-family: system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+html, body { margin: 0; height: 100%; height: 100dvh; background: #0d1a14; color: #e8efe9; font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
 input, textarea { user-select: text; -webkit-user-select: text; }
 #view { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
 #loading { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; transition: opacity .3s; }
@@ -693,6 +693,10 @@ body.online { --banner-top: calc(var(--safe-t) + 112px); }
 }
 @media (max-width: 700px), (pointer: coarse) {
   #online-line { bottom: calc(var(--safe-b) + 106px); font-size: 13px; }
+}
+/* Only where the pills sit at the top (narrow screens): on a coarse landscape phone they keep their bottom-centre
+   placement from the rule above. Setting `top` there while `bottom` is also set stretched the pills into huge ovals. */
+@media (max-width: 700px) {
   body.online #hint, body.online #repick-hint { top: calc(var(--safe-t) + 126px); }
   body.online #hint.below { top: calc(var(--safe-t) + 152px); }
 }

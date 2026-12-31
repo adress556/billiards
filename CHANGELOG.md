@@ -11,6 +11,7 @@ All notable changes to Billard are listed here. The format follows [Keep a Chang
 ### Fixed
 - Online strokes now carry the deterministic `miscue` flag through the wire protocol (the server used to reject every stroke with `badMessage`).
 - Room links keep a `?ws=` server override so a static page can point at a separate room server.
+- On touch phones held in landscape while online, the aim/repick hint pills no longer stretch into giant dark ovals that covered the table: the online top-offset rule now applies only to narrow screens, keeping the bottom-centre placement on coarse landscape displays.
 
 ## [1.31.0] - 2026-12-31
 
