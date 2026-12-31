@@ -31,4 +31,10 @@ describe('which address a connection counts against', () => {
     expect(clientAddress('127.0.0.1', 'evil, 1.2.3.4', true)).toBe('127.0.0.1')
     expect(clientAddress('127.0.0.1', undefined, true)).toBe('127.0.0.1')
   })
+  it('behind a private proxy (Render), X-Forwarded-For supplies the client; public peers cannot spoof it', () => {
+    expect(clientAddress('10.0.0.5', undefined, true, '198.51.100.4, 10.0.0.2')).toBe('198.51.100.4')
+    expect(clientAddress('10.0.0.5', '198.51.100.7', true, '198.51.100.4')).toBe('198.51.100.7')
+    expect(clientAddress('203.0.113.9', undefined, true, '198.51.100.4')).toBe('203.0.113.9')
+    expect(clientAddress('10.0.0.5', undefined, true, 'evil, 10.0.0.2')).toBe('10.0.0.5')
+  })
 })

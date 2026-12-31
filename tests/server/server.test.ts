@@ -139,6 +139,15 @@ describe('server: static files', () => {
     expect((await get(s.port, '/assets')).status).toBe(404)
   })
 
+  it('serves a lightweight health check for hosting platforms', async () => {
+    const s = await boot()
+    const r = await get(s.port, '/healthz')
+    expect(r.status).toBe(200)
+    expect(r.body).toBe('ok')
+    expect(r.headers['cache-control']).toBe('no-store')
+    expect((await get(s.port, '/healthz?probe=1')).status).toBe(200)
+  })
+
   it('serves every file type the build produces with its content type', async () => {
     const s = await boot()
     for (const [ext, type] of [['wasm', 'application/wasm'], ['ktx2', 'image/ktx2'], ['woff2', 'font/woff2'], ['webmanifest', 'application/manifest+json'], ['svg', 'image/svg+xml'], ['png', 'image/png'], ['jpg', 'image/jpeg'], ['ico', 'image/x-icon'], ['mp3', 'audio/mpeg'], ['webp', 'image/webp'], ['json', 'application/json'], ['css', 'text/css; charset=utf-8']] as const) {

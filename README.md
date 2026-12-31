@@ -16,8 +16,8 @@
 
 <!-- Die vier Zahlen unten erzeugt tools/update-badges.mjs; tests/tools/readme-badges.test.ts prüft sie. -->
 <!-- badges:start — erzeugt von tools/update-badges.mjs, nicht von Hand ändern -->
-[![Unit-Tests: 1559](https://img.shields.io/badge/Unit--Tests-1559-2E9E5B?style=for-the-badge&logo=vitest&logoColor=white)](tests)
-[![Codezeilen: 37,9k](https://img.shields.io/badge/Codezeilen-37%2C9k-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](client)
+[![Unit-Tests: 1561](https://img.shields.io/badge/Unit--Tests-1561-2E9E5B?style=for-the-badge&logo=vitest&logoColor=white)](tests)
+[![Codezeilen: 38,5k](https://img.shields.io/badge/Codezeilen-38%2C5k-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](client)
 [![Testcode: 28,0k](https://img.shields.io/badge/Testcode-28%2C0k-7F52FF?style=for-the-badge&logo=vitest&logoColor=white)](tests)
 [![e2e-Prüfstellen: 108](https://img.shields.io/badge/e2e--Pr%C3%BCfstellen-108-2EAD33?style=for-the-badge&logo=playwright&logoColor=white)](e2e/run.mjs)
 <!-- badges:end -->
@@ -26,7 +26,7 @@
 
 <!-- GitHub -->
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version 1.31.0" src="https://img.shields.io/badge/Version-1.31.0-F5BF48?logo=semver&logoColor=white"></a>
+  <a href="CHANGELOG.md"><img alt="Version 1.33.0" src="https://img.shields.io/badge/Version-1.33.0-F5BF48?logo=semver&logoColor=white"></a>
   <a href="https://github.com/pepperonas/billard/commits/main"><img alt="Letzter Commit" src="https://img.shields.io/github/last-commit/pepperonas/billard?label=letzter%20Commit&logo=github"></a>
   <a href="https://github.com/pepperonas/billard/graphs/commit-activity"><img alt="Commit-Aktivität" src="https://img.shields.io/github/commit-activity/m/pepperonas/billard?label=Commits&logo=github"></a>
   <img alt="Codegröße" src="https://img.shields.io/github/languages/code-size/pepperonas/billard?label=Codegr%C3%B6%C3%9Fe&logo=github">
@@ -392,6 +392,10 @@ npm run server:lan # dasselbe auf 0.0.0.0:4279 für ein Spiel im selben WLAN/Hot
 ```
 
 Im selben Netz öffnen beide Geräte die angezeigte `http://<LAN-IP>:4279/`-Adresse (nicht `127.0.0.1`, sonst zeigt der Einladungslink auf das eigene Gerät).
+
+### Öffentlicher Server (Render)
+
+Für ein Spiel über verschiedene Netze (z. B. zwei Handys im Mobilfunk) kann derselbe Server als kostenloser Render-Web-Service laufen; die Seite bleibt auf GitHub Pages. Die Datei `render.yaml` beschreibt Build, Start, `/healthz` und die Umgebungsvariablen. Nach dem Deploy wird die Seite mit `?ws=wss://<dienst>.onrender.com/ws` geöffnet; der Einladungslink behält diesen Parameter. Ein kostenloser Dienst schläft nach 15 Minuten Leerlauf ein und braucht beim ersten Aufruf etwa eine Minute. Schritt-für-Schritt-Anleitung: [`docs/RENDER_HOSTING.zh.md`](docs/RENDER_HOSTING.zh.md).
 
 Spiel und Server tragen dieselbe Version (eine Prüfsumme über `shared/`, `server/` und `client/src/`). Wer online aus `npm run dev` heraus spielen will (Version `dev`), baut den Server mit `BILLARD_BUILD=dev npm run build:server` und startet ihn mit `node dist-server/index.js`.
 

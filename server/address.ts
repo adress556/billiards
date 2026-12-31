@@ -36,11 +36,32 @@ export function roomKey(ip: string): string {
 
 const LOOPBACK = ['127.0.0.1', '::1', '::ffff:127.0.0.1']
 
+function isPrivate(ip: string): boolean {
+  const v4 = unwrap4(ip) ?? (isIP(ip) === 4 ? ip : null)
+  if (v4) {
+    const [a, b] = v4.split('.').map(Number)
+    return a === 10 || a === 127 || (a === 172 && b! >= 16 && b! <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254)
+  }
+  const g = groups6(ip)
+  if (!g) return false
+  const first = parseInt(g[0]!, 16)
+  return (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80 || g.slice(0, 7).every((x) => x === '0') && g[7] === '1'
+}
+
+/** A reverse proxy we are willing to take the client address from: loopback, or a private network (Render, Docker, LAN). */
+function trustedProxy(remote: string): boolean {
+  return LOOPBACK.includes(remote) || isPrivate(remote)
+}
+
 /**
- * The player's address. Behind the local reverse proxy (only with `trustProxy` on, and only for connections from
- * the proxy itself) it comes from X-Real-IP, which the proxy must overwrite; a value that is no address is ignored.
+ * The player's address. Behind a reverse proxy (only with `trustProxy` on, and only for connections from a loopback or
+ * private proxy address) it comes from X-Real-IP, or the first entry of X-Forwarded-For (Render and similar hosts);
+ * a value that is not an address is ignored.
  */
-export function clientAddress(remote: string, header: string | undefined, trustProxy: boolean): string {
-  if (trustProxy && LOOPBACK.includes(remote) && header && isIP(header.trim())) return header.trim()
+export function clientAddress(remote: string, header: string | undefined, trustProxy: boolean, forwarded?: string): string {
+  if (!trustProxy || !trustedProxy(remote)) return remote
+  if (header && isIP(header.trim())) return header.trim()
+  const first = forwarded?.split(',')[0]?.trim()
+  if (first && isIP(first)) return first
   return remote
 }

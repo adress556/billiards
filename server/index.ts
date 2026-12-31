@@ -101,15 +101,15 @@ export function start(o: StartOptions): Promise<Running> {
   })
   const root = resolve(o.root)
   /** The player's address as it is (rooms count it per /48, wrong guesses and connections per /64). */
-  const ipOf = (remote: string | undefined, header: string | string[] | undefined) =>
-    clientAddress(remote ?? '?', typeof header === 'string' ? header : undefined, !!o.trustProxy)
+  const ipOf = (remote: string | undefined, real: string | string[] | undefined, forwarded?: string | string[] | undefined) =>
+    clientAddress(remote ?? '?', typeof real === 'string' ? real : undefined, !!o.trustProxy, typeof forwarded === 'string' ? forwarded : undefined)
 
   const store = o.db ? new AccountStore(o.db) : null
   const api = createApi({ store, google: o.google ?? null, secure: !!o.trustProxy })
 
   const http = createServer((req, res) => {
     if ((req.url ?? '').startsWith('/api/')) {
-      const ip = ipOf(req.socket.remoteAddress, req.headers['x-real-ip'])
+      const ip = ipOf(req.socket.remoteAddress, req.headers['x-real-ip'], req.headers['x-forwarded-for'])
       api(req, res, ip).then(
         (done) => {
           if (!done && !res.headersSent) res.writeHead(404).end()
@@ -120,6 +120,12 @@ export function start(o: StartOptions): Promise<Running> {
         },
       )
       return
+    }
+    if ((req.url ?? '').split('?')[0] === '/healthz') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return void res.writeHead(405, { allow: 'GET, HEAD' }).end()
+      return void res.writeHead(200, {
+        'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+      }).end(req.method === 'HEAD' ? undefined : 'ok')
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return void res.writeHead(405, { allow: 'GET, HEAD' }).end()
     let path: string
@@ -213,7 +219,7 @@ export function start(o: StartOptions): Promise<Running> {
   const perIp = new Map<string, number>()
   wss.on('connection', (ws, req) => {
     req.socket.setNoDelay(true)
-    const raw = ipOf(req.socket.remoteAddress, req.headers['x-real-ip'])
+    const raw = ipOf(req.socket.remoteAddress, req.headers['x-real-ip'], req.headers['x-forwarded-for'])
     const ip = addressKey(raw)
     const open = (perIp.get(ip) ?? 0) + 1
     perIp.set(ip, open)

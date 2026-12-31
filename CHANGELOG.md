@@ -2,6 +2,15 @@
 
 All notable changes to Billard are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). The game shows this file in its About dialog.
 
+## [1.33.0] - 2026-12-31
+
+### Added
+- 公网托管准备 (public-hosting readiness): `render.yaml` deploys the same room server as a free Render Web Service, so the static GitHub Pages build can connect with `?ws=wss://<service>.onrender.com/ws` from different networks (for example two phones on mobile data).
+- `/healthz` returns a `no-store` 200 `ok` for hosting-platform health checks without touching room state.
+
+### Changed
+- Behind `TRUST_PROXY=1`, the client address now also comes from the first `X-Forwarded-For` entry when the connection is from a loopback or private proxy address (Render, Docker, LAN), while public peers still cannot spoof it.
+
 ## [1.32.0] - 2026-12-31
 
 ### Added
