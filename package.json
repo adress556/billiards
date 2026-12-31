@@ -1,9 +1,12 @@
 {
   "name": "pool",
-  "version": "1.33.0",
+  "version": "1.33.1",
   "private": true,
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
   "main": "electron/main.cjs",
   "scripts": {
     "test": "vitest run",
@@ -14,6 +17,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:server": "vite build -c vite.server.config.ts",
+    "start": "node dist-server/index.js",
     "server": "npm run build && npm run build:server && node dist-server/index.js",
     "preview": "vite preview",
     "shots": "node e2e/shots.mjs",

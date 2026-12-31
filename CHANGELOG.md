@@ -2,6 +2,15 @@
 
 All notable changes to Billard are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/). The game shows this file in its About dialog.
 
+## [1.33.1] - 2026-12-31
+
+### Added
+- Railway deployment config (`railway.json`, Railpack) and an `npm start` script, with Node 22 pinned in `engines`.
+- The public room server reads Railway's injected `PORT` and binds `0.0.0.0`; `TRUST_PROXY=1` keeps client IPs from `X-Forwarded-For`.
+
+### Changed
+- Public-hosting guide now targets Railway, which can deploy without a credit card; the Render blueprint was removed because Render asks for card verification even on Free.
+
 ## [1.33.0] - 2026-12-31
 
 ### Added

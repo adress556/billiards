@@ -26,7 +26,7 @@
 
 <!-- GitHub -->
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version 1.33.0" src="https://img.shields.io/badge/Version-1.33.0-F5BF48?logo=semver&logoColor=white"></a>
+  <a href="CHANGELOG.md"><img alt="Version 1.33.1" src="https://img.shields.io/badge/Version-1.33.1-F5BF48?logo=semver&logoColor=white"></a>
   <a href="https://github.com/pepperonas/billard/commits/main"><img alt="Letzter Commit" src="https://img.shields.io/github/last-commit/pepperonas/billard?label=letzter%20Commit&logo=github"></a>
   <a href="https://github.com/pepperonas/billard/graphs/commit-activity"><img alt="Commit-Aktivität" src="https://img.shields.io/github/commit-activity/m/pepperonas/billard?label=Commits&logo=github"></a>
   <img alt="Codegröße" src="https://img.shields.io/github/languages/code-size/pepperonas/billard?label=Codegr%C3%B6%C3%9Fe&logo=github">
@@ -393,9 +393,9 @@ npm run server:lan # dasselbe auf 0.0.0.0:4279 für ein Spiel im selben WLAN/Hot
 
 Im selben Netz öffnen beide Geräte die angezeigte `http://<LAN-IP>:4279/`-Adresse (nicht `127.0.0.1`, sonst zeigt der Einladungslink auf das eigene Gerät).
 
-### Öffentlicher Server (Render)
+### Öffentlicher Server (Railway)
 
-Für ein Spiel über verschiedene Netze (z. B. zwei Handys im Mobilfunk) kann derselbe Server als kostenloser Render-Web-Service laufen; die Seite bleibt auf GitHub Pages. Die Datei `render.yaml` beschreibt Build, Start, `/healthz` und die Umgebungsvariablen. Nach dem Deploy wird die Seite mit `?ws=wss://<dienst>.onrender.com/ws` geöffnet; der Einladungslink behält diesen Parameter. Ein kostenloser Dienst schläft nach 15 Minuten Leerlauf ein und braucht beim ersten Aufruf etwa eine Minute. Schritt-für-Schritt-Anleitung: [`docs/RENDER_HOSTING.zh.md`](docs/RENDER_HOSTING.zh.md).
+Für ein Spiel über verschiedene Netze (z. B. zwei Handys im Mobilfunk) kann derselbe Server als Railway-Service laufen; die Seite bleibt auf GitHub Pages. Die Datei `railway.json` beschreibt Build (`npm ci --include=dev`, Client- und Server-Build), Start (`node dist-server/index.js`) und `/healthz`. Variablen: `HOST=0.0.0.0`, `TRUST_PROXY=1`; `PORT` setzt Railway. Nach dem Deploy wird die Seite mit `?ws=wss://<dienst>.up.railway.app/ws` geöffnet; der Einladungslink behält diesen Parameter. Schritt-für-Schritt-Anleitung: [`docs/RAILWAY_HOSTING.zh.md`](docs/RAILWAY_HOSTING.zh.md).
 
 Spiel und Server tragen dieselbe Version (eine Prüfsumme über `shared/`, `server/` und `client/src/`). Wer online aus `npm run dev` heraus spielen will (Version `dev`), baut den Server mit `BILLARD_BUILD=dev npm run build:server` und startet ihn mit `node dist-server/index.js`.
 
