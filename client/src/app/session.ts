@@ -17,7 +17,7 @@ import { freeSpot, placeOk, pocketOrder, type Zone } from '../game/placement.ts'
 import { confirmEnabled, placeRelease } from '../game/place-confirm.ts'
 import { TrainingController, type TrainRunner } from '../game/training.ts'
 import { returnOrder } from '../game/return-order.ts'
-import { Aim, aimToShot, BREAK_PULL_GAIN, CANCEL_PULL, COMPUTER, defaultAim, displayPowerPercent, ELEV_MAX, padPullNext, PlayerAims, minElevation, POWER_MAX, power, PULL_MAX, PullGesture, REST_GAP, SPIN_MAX, tapGuard } from '../input/aim.ts'
+import { Aim, aimToShot, BREAK_PULL_GAIN, CANCEL_PULL, clampSpin, COMPUTER, defaultAim, displayPowerPercent, ELEV_MAX, padPullNext, PlayerAims, minElevation, POWER_MAX, power, PULL_MAX, PullGesture, REST_GAP, SPIN_MAX, tapGuard } from '../input/aim.ts'
 import { pullAxisFor } from '../input/pull-axis.ts'
 import { pollGamepads } from '../input/gamepad.ts'
 import { mergeIntents, type Intents } from '../input/intents.ts'
@@ -294,6 +294,25 @@ export function createSession(d: SessionDeps) {
   const magnet = new MagneticSnap()
   let snapCache: { key: string; targets: SnapTarget[]; hazards: HazardZone[] } | null = null
   const PREVIEW_PULL = 0.45 * PULL_MAX
+  /** Guide preview resolution: 1 % of pull, 0.02 spin/elevation (about 1.5 px on the spin disc). */
+  const GUIDE_PULL_STEP = 0.01 * PULL_MAX
+  const GUIDE_SPIN_STEP = 0.02
+  const GUIDE_ELEV_STEP = 0.02
+  /** Hysteresis: the guide moves only after this much change, so finger tremor cannot flip it back and forth. */
+  const GUIDE_PULL_BAND = GUIDE_PULL_STEP * 0.75
+  const GUIDE_SPIN_BAND = GUIDE_SPIN_STEP * 0.8
+  const GUIDE_ELEV_BAND = GUIDE_ELEV_STEP * 0.8
+  let guidePullHeld = Number.NaN
+  let guideAHeld = Number.NaN
+  let guideBHeld = Number.NaN
+  let guideElevHeld = Number.NaN
+  /** Forget the held preview values (a new aim, a reset, a debug setup): the next guide uses the exact new state. */
+  function snapGuideInputs(): void {
+    guidePullHeld = Number.NaN
+    guideAHeld = Number.NaN
+    guideBHeld = Number.NaN
+    guideElevHeld = Number.NaN
+  }
   function previewPull(): number {
     if (gesture !== null && gesture.now > 0) return Math.max(CANCEL_PULL, gesture.now)
     if (keyPulling && aim.state.pull > 0) return Math.max(CANCEL_PULL, aim.state.pull)
@@ -301,13 +320,32 @@ export function createSession(d: SessionDeps) {
     return aim.state.pull >= CANCEL_PULL ? aim.state.pull : PREVIEW_PULL
   }
   /**
-   * The pull the geometric aim guide uses: while a finger / mouse / key is drawing the cue back it stays at the
-   * nominal preview power, so power tremor or the pull itself can never waggle the aim line (the secret trajectory
-   * preview still follows the real power). At rest it is the same as `previewPull`.
+   * The inputs the aim guide previews with: live power, side/top spin and elevation, but through a small hysteresis
+   * quantizer. Deliberate changes (pulling 1 % further, dragging the spin dot by 0.5 %) move the guide at once, while
+   * finger tremor at a threshold (e.g. 53 % ↔ 54 %, or ±0.2 % spin) cannot flicker it. The actual stroke still uses
+   * the raw aim state. At rest the preview power is the nominal 45 % unless a debug pull is pinned.
    */
-  function guidePull(): number {
-    if (gesture !== null || keyPulling) return PREVIEW_PULL
-    return previewPull()
+  function guideInputs(): { pull: number; a: number; b: number; elev: number } {
+    const s = aim.state
+    const target = previewPull()
+    const active = gesture !== null || keyPulling || (d.padPower?.() === true && aim.padArmed)
+    if (!active) {
+      guidePullHeld = target
+    } else {
+      if (!Number.isFinite(guidePullHeld)) guidePullHeld = target
+      if (Math.abs(target - guidePullHeld) >= GUIDE_PULL_BAND) {
+        guidePullHeld = Math.max(GUIDE_PULL_STEP, Math.min(PULL_MAX, Math.round(target / GUIDE_PULL_STEP) * GUIDE_PULL_STEP))
+      }
+    }
+    const held = (cur: number, prev: number, step: number, band: number): number => {
+      if (!Number.isFinite(prev)) return Math.round(cur / step) * step
+      return Math.abs(cur - prev) >= band ? Math.round(cur / step) * step : prev
+    }
+    guideAHeld = held(s.a, guideAHeld, GUIDE_SPIN_STEP, GUIDE_SPIN_BAND)
+    guideBHeld = held(s.b, guideBHeld, GUIDE_SPIN_STEP, GUIDE_SPIN_BAND)
+    guideElevHeld = Math.max(0, Math.min(ELEV_MAX, held(s.elev, guideElevHeld, GUIDE_ELEV_STEP, GUIDE_ELEV_BAND)))
+    const spin = clampSpin(guideAHeld, guideBHeld)
+    return { pull: guidePullHeld, a: spin.a, b: spin.b, elev: guideElevHeld }
   }
   const activeCall = (): number | null => (shots instanceof ShotController ? shots.call : null)
   function snapField(): { targets: readonly SnapTarget[]; hazards: readonly HazardZone[] } {
@@ -393,9 +431,9 @@ export function createSession(d: SessionDeps) {
     // elevation and the pre-rolled miscue, then simulates to the first contact and a short look-ahead so the
     // object-ball and cue-ball directions match the real simulation at every power and spin setting.
     const g = shots.game
-    const pull = guidePull()
-    const raw = aimToShot({ ...s, pull })
-    const effPower = effectivePower(g, power(pull))
+    const gi = guideInputs()
+    const raw = aimToShot({ ...s, pull: gi.pull, a: gi.a, b: gi.b, elev: gi.elev })
+    const effPower = effectivePower(g, power(gi.pull))
     const preset = d.guideLen?.() ?? 'default'
     // cheap deterministic miscue roll; only used for the guide, the real stroke rolls it again in fire()
     let miscue = false
@@ -424,6 +462,7 @@ export function createSession(d: SessionDeps) {
     aim.setDir(defaultAim(shots.game, cuePos()))
     aim.setPull(0)
     aim.resetPadPull()
+    snapGuideInputs()
     aimChanged()
   }
 
@@ -1522,6 +1561,7 @@ export function createSession(d: SessionDeps) {
     resetSpin(): void {
       if (!interactive || !canAim()) return
       aim.reset()
+      snapGuideInputs()
       aimChanged()
     },
     /** Fine aim nudge in degrees (the on-screen aiming scale): positive turns the cue left on screen, negative right. */
@@ -1562,6 +1602,7 @@ export function createSession(d: SessionDeps) {
       }
       aim.setPull(0)
       aim.resetPadPull()
+      snapGuideInputs()
       aimChanged()
     },
     /** Debug (`__billard.aim`): place the cue ball for ball in hand, set direction / pull / spin / elevation. */
@@ -1584,6 +1625,7 @@ export function createSession(d: SessionDeps) {
       if (p.dir) aim.setDir(p.dir)
       if (p.a !== undefined || p.b !== undefined) aim.setSpin(p.a ?? aim.state.a, p.b ?? aim.state.b)
       if (p.elev !== undefined) aim.setElev(p.elev)
+      snapGuideInputs()
       aimChanged()
       if (p.pull !== undefined) aim.setPull(p.pull)
       return true
