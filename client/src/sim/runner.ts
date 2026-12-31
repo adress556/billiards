@@ -44,6 +44,11 @@ export class WorkerRunner implements ShotRunner, TrainRunner {
     private readonly timeoutMs = WORKER_TIMEOUT_MS,
   ) {}
 
+  /** Starts the worker during page startup so the first stroke does not pay its boot time. */
+  warm(): void {
+    this.ensure()
+  }
+
   /** Not reentrant (one request at a time; the controller's `busy` guard guarantees it). */
   async run(game: Game, input: PlayInput): Promise<{ result: PlayResult; snaps: Snapshot[]; game: Game }> {
     const w = this.ensure()

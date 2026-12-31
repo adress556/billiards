@@ -2,10 +2,10 @@ import * as THREE from 'three'
 import type { Table } from '../../../shared/sim/index.ts'
 import type { Quality } from './quality.ts'
 import { tableDims } from './table-geom.ts'
-import { cleanClothTexture, clothWearTexture, loadSurface } from './textures.ts'
+import { clothNormalMap, cleanClothTexture, clothWearTexture, loadSurface } from './textures.ts'
 
 /** Tournament green (pool) and the slightly darker snooker green, both towards blue-green: the 3800 K key pulls them warm. */
-export const CLOTH_COLOR = { pool: 0x175f40, snooker: 0x114f42 } as const
+export const CLOTH_COLOR = { pool: 0x22632b, snooker: 0x217030 } as const
 /** Sheen strength: the snooker cloth's sheen drifted it towards olive under the warm key, it gets less. */
 export const CLOTH_SHEEN = { pool: 0.5, snooker: 0.4 } as const
 
@@ -13,7 +13,7 @@ export const CLOTH_SHEEN = { pool: 0.5, snooker: 0.4 } as const
  * Strength of the fibre normal map: the bed, and the cushion faces, which are seen at steep angles under the lamp
  * where the full strength reads as speckle.
  */
-export const CLOTH_NORMAL = { bed: 1.65, cushion: 0.82 } as const
+export const CLOTH_NORMAL = { bed: 1.0, cushion: 0.55 } as const
 
 /**
  * The cloth: a dense worsted with a short nap. Sheen gives the velvety rim light along the fibres, the normal map
@@ -332,16 +332,17 @@ export function clothMaterial(
           : 0x107196
         : clean
           ? kind === 'pool'
-            ? 0x145b3e
-            : 0x10503f
+            ? 0x1e5a2c
+            : 0x1c6430
           : CLOTH_COLOR[kind],
   )
   // sheen in the cloth's own hue, a little lighter: a rim glow along the fibres, not a pale haze
-  const sheen = base.clone().multiplyScalar(worn ? 1.24 : miami ? 1.45 : clean ? 1.32 : 1.35)
-  const { normalMap } = loadSurface('cloth', q, 5)
+  const sheen = base.clone().multiplyScalar(worn ? 1.24 : miami ? 1.45 : clean ? 1.3 : 1.32)
+  // procedural woven-felt normal map (tileable, no photo seams); `low` has none and relies on the colour map + sheen
+  const normalMap = worn || miami ? loadSurface('cloth', q, 3.2).normalMap : clothNormalMap(q)
   const m = new THREE.MeshPhysicalMaterial({
     color: base,
-    roughness: worn ? 0.95 : miami ? 0.9 : clean ? 0.92 : 0.93,
+    roughness: worn ? 0.95 : miami ? 0.9 : clean ? 0.9 : 0.92,
     metalness: 0,
     // wool fibres scatter, they do not mirror: at grazing angles a full Fresnel specular laid the warm key and the
     // bar HDRI over the green as a grey-orange film (the olive drift seen in low spectator views)
@@ -349,7 +350,7 @@ export function clothMaterial(
     envMapIntensity: worn ? 0.42 : clean ? 0.54 : 0.5,
     sheen: worn ? 0.34 : miami ? 0.62 : clean ? 0.56 : CLOTH_SHEEN[kind],
     sheenColor: sheen,
-    sheenRoughness: worn ? 0.68 : miami ? 0.45 : 0.51,
+    sheenRoughness: worn ? 0.68 : miami ? 0.45 : 0.5,
     map: worn ? diveWearTexture(table) : clean ? cleanClothTexture(kind, q) : clothWearTexture(kind, q),
     vertexColors: true,
   })

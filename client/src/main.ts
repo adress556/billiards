@@ -163,6 +163,7 @@ const blockingRunner = Object.assign(Object.create(workerRunner) as typeof worke
   },
 })
 const runner = params.get('debug') === '1' && params.get('sync') === '1' ? syncRunner : blockMs > 0 ? blockingRunner : workerRunner
+if (runner === workerRunner) workerRunner.warm()
 /**
  * The computer's search: a worker of its own (the stroke worker stays free for the strokes). Debug `&aisync=1`: on the
  * main thread (the e2e check's broken variant: the page then stalls while the computer thinks).
@@ -205,7 +206,7 @@ function goOnline(intent: { intent: 'create'; kind: GameKind; eightRules?: Eight
   })
   // before the socket opens (it opens asynchronously): no resume of the old room
   if (fresh) conn.forget()
-  const room = new OnlineGame(conn, { runner: workerRunner, checkHash, version: fakeVersion })
+  const room = new OnlineGame(conn, { runner: workerRunner, checkHash, version: fakeVersion, optimistic: true })
   online = room
   room.on((e) => {
     if (online !== room) return

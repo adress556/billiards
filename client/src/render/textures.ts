@@ -83,108 +83,250 @@ function blob(g: CanvasRenderingContext2D, x: number, y: number, rx: number, ry:
   g.restore()
 }
 
-/**
- * Wear of the cloth over the whole table (uv1 spans the table once: u along x, v along y). A slightly lighter haze
- * where balls are racked and broken, along the head string and in front of the pockets; faint brushing streaks along
- * the nap. The map multiplies the cloth colour: mostly ~0.9, worn places up to ~1.
- */
-export function clothWearTexture(kind: 'pool' | 'snooker', q: Quality): THREE.CanvasTexture {
-  return cached(`wear-${kind}-${q}`, () => makeWear(kind, q))
+const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x)
+const smooth = (e0: number, e1: number, x: number) => {
+  const k = clamp01((x - e0) / (e1 - e0))
+  return k * k * (3 - 2 * k)
 }
 
-function makeWear(kind: 'pool' | 'snooker', q: Quality): THREE.CanvasTexture {
-  const w = q === 'low' ? 512 : 1024
-  const h = w / 2
-  const [c, g] = canvas(w, h)
-  const r = rand(kind === 'pool' ? 7 : 13)
-  g.fillStyle = 'rgb(226,226,226)'
-  g.fillRect(0, 0, w, h)
-  // low-frequency unevenness of the dye and the stretch
-  for (let i = 0; i < 70; i++) blob(g, r() * w, r() * h, w * (0.05 + r() * 0.12), h * (0.08 + r() * 0.2), r() < 0.5 ? 205 : 245, 0.18)
-  // the nap: long soft streaks along the table (brushed from baulk to top) and shorter dashes of fibre direction
-  for (let i = 0; i < 90; i++) blob(g, r() * w, r() * h, w * (0.15 + r() * 0.35), h * (0.004 + r() * 0.012), r() < 0.5 ? 255 : 200, 0.22)
-  g.globalAlpha = 0.07
-  for (let i = 0; i < 2600; i++) {
-    g.fillStyle = r() < 0.5 ? '#fff' : '#a8a8a8'
-    g.fillRect(r() * w, r() * h, 6 + r() * 40, 0.6 + r() * 0.8)
+/**
+ * Tileable value noise on a `cx × cy` lattice spanning [0, 1)² (wrap-around, bilinear with a smooth step). Returns a
+ * sampler `(u, v) -> [0, 1]`; used by the procedural cloth, wood and carpet maps so they tile without seams and
+ * always filter smoothly (no pixel blocks at any distance).
+ */
+export function tileNoise(cx: number, cy: number, rnd: () => number): (u: number, v: number) => number {
+  const w = cx + 1
+  const h = cy + 1
+  const g = new Float32Array(w * h)
+  for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) g[j * w + i] = rnd()
+  for (let j = 0; j < cy; j++) g[j * w + cx] = g[j * w]!
+  for (let i = 0; i <= cx; i++) g[cy * w + i] = g[i]!
+  return (u, v) => {
+    const x = (u - Math.floor(u)) * cx
+    const y = (v - Math.floor(v)) * cy
+    const i = Math.floor(x)
+    const j = Math.floor(y)
+    const fx = x - i
+    const fy = y - j
+    const sx = fx * fx * (3 - 2 * fx)
+    const sy = fy * fy * (3 - 2 * fy)
+    const a = g[j * w + i]!
+    const b = g[j * w + i + 1]!
+    const c = g[(j + 1) * w + i]!
+    const d = g[(j + 1) * w + i + 1]!
+    return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy
   }
-  g.globalAlpha = 1
-  // play wear: racking/break area at the foot (pool) or the reds (snooker), the head/baulk area, the pocket fronts
-  const fx = kind === 'pool' ? 0.75 : 0.7
-  blob(g, fx * w, 0.5 * h, 0.09 * w, 0.18 * h, 255, 0.55)
-  blob(g, 0.25 * w, 0.5 * h, 0.1 * w, 0.32 * h, 255, 0.35)
-  for (const [px, py] of [[0.03, 0.06], [0.5, 0.03], [0.97, 0.06], [0.03, 0.94], [0.5, 0.97], [0.97, 0.94]])
-    blob(g, px! * w, py! * h, 0.05 * w, 0.1 * h, 255, 0.4)
-  // Broader wear stays visible in the overview. The fine interlaced strokes disappear through mipmapping.
-  for (const [u, v] of [[fx, 0.5], [0.25, 0.5], [0.33, 0.09], [0.67, 0.91]] as const) {
-    for (let i = 0; i < 20; i++) {
-      const along = (r() - 0.5) * w * 0.072
-      const across = (r() - 0.5) * h * 0.065
-      blob(g, u * w + along, v * h + across, w * 0.013, h * 0.014, 248, 0.07)
+}
+
+/**
+ * The cloth's colour map over the whole table (uv1 spans the table once: u along x, v along y). It multiplies the
+ * material colour and is generated per pixel at high resolution from smooth periodic noise, so the baize reads as a
+ * continuous, fine-napped worsted at every distance instead of smeared blobs or pixel blocks:
+ *   - broad dye / stretch unevenness (a couple of percent),
+ *   - the brushed nap: fine fibres running along the table length,
+ *   - a fine felt grain,
+ *   - for the club: a very soft lighter haze where the balls are racked and broken, the head string and the pocket
+ *     fronts (clean private room: none of that),
+ *   - a gentle darkening in the last few centimetres under the cushions.
+ * Sizes: 2048×1024 on high/ultra, 1024×512 on medium, 1024×512 on low (kept smooth, not blocky).
+ */
+export function clothWearTexture(kind: 'pool' | 'snooker', q: Quality): THREE.CanvasTexture {
+  return cached(`clothmap-${kind}-${q}`, () => makeClothMap(kind, q, false))
+}
+
+/** Clean, even tournament cloth for the private room (same generator, no play wear, calmer mottling). */
+export function cleanClothTexture(kind: 'pool' | 'snooker', q: Quality): THREE.CanvasTexture {
+  return cached(`cleanmap-${kind}-${q}`, () => makeClothMap(kind, q, true))
+}
+
+function makeClothMap(kind: 'pool' | 'snooker', q: Quality, clean: boolean): THREE.CanvasTexture {
+  const W = q === 'low' ? 1024 : q === 'medium' ? 1024 : 2048
+  const H = W / 2
+  const [c, g] = canvas(W, H)
+  const img = g.createImageData(W, H)
+  const d = img.data
+  const rnd = rand(kind === 'pool' ? (clean ? 71 : 7) : clean ? 79 : 13)
+  // physical size of the table incl. rails (metres), for the shading near the cloth's edge
+  const len = kind === 'pool' ? 2.54 : 3.57
+  const wid = kind === 'pool' ? 1.27 : 1.78
+  const rail = kind === 'pool' ? 0.128 : 0.112
+  const spanX = len + 2 * rail
+  const spanY = wid + 2 * rail
+  const broad = tileNoise(4, 2, rnd)
+  const mid = tileNoise(10, 5, rnd)
+  const nap = tileNoise(22, 96, rnd) // long soft fibres combed along x (the table length)
+  const soft = tileNoise(64, 32, rnd)
+  const mott = clean ? 0.6 : 1
+  // where the play wear sits, as fractions of the cloth (u along the table, v across it)
+  const fx = kind === 'pool' ? 0.75 : 0.71 // rack / reds
+  const hx = kind === 'pool' ? 0.25 : 0.22 // head / baulk
+  for (let y = 0; y < H; y++) {
+    const v = 1 - (y + 0.5) / H // canvas rows run down, uv v runs up
+    const py = (v - 0.5) * spanY
+    const dyEdge = wid / 2 - Math.abs(py)
+    for (let x = 0; x < W; x++) {
+      const u = (x + 0.5) / W
+      const px = (u - 0.5) * spanX
+      const dxEdge = len / 2 - Math.abs(px)
+      // smooth, silky baize: broad dye variation, soft medium clouds, combed nap fibres, a whisper of fine grain.
+      // Everything is low-contrast and low-frequency, so mipmapping keeps it smooth (never sand, never pixel blocks).
+      let L = 1
+      L += (broad(u, v) - 0.5) * 0.03 * mott
+      L += (mid(u, v) - 0.5) * 0.022 * mott
+      L += (nap(u, v) - 0.5) * 0.028
+      L += (soft(u, v) - 0.5) * 0.012
+      if (!clean) {
+        // a whisper of play wear: two soft lighter lanes (rack/break and head) and a faint sheen in front of the pockets
+        const rack = Math.exp(-(((u - fx) / 0.085) ** 2 + ((v - 0.5) / 0.24) ** 2))
+        const head = Math.exp(-(((u - hx) / 0.09) ** 2 + ((v - 0.5) / 0.3) ** 2))
+        const lane = Math.exp(-(((v - 0.5) / 0.16) ** 2)) * 0.4
+        L += 0.028 * (0.55 * rack + 0.32 * head + 0.18 * lane)
+      }
+      // a gentle darkening under the cushions (contact shadow / dust): last 9 cm of the bed
+      const dEdge = Math.min(dxEdge, dyEdge)
+      L *= 0.92 + 0.08 * smooth(0, 0.09, dEdge)
+      const val = Math.round(clamp01(L) * 255)
+      const k = (y * W + x) * 4
+      d[k] = val
+      d[k + 1] = val
+      d[k + 2] = val
+      d[k + 3] = 255
     }
   }
-  if (q !== 'low') {
-    g.fillStyle = 'rgba(255,255,255,0.036)'
-    for (let y = 0; y < h; y += 3)
-      for (let x = (y % 2) * 4; x < w; x += 8) g.fillRect(x, y, 5, 0.65)
-  }
-  const edge = g.createLinearGradient(0, 0, 0, h)
-  edge.addColorStop(0, 'rgba(39,29,25,0.10)')
-  edge.addColorStop(0.1, 'rgba(39,29,25,0)')
-  edge.addColorStop(0.9, 'rgba(39,29,25,0)')
-  edge.addColorStop(1, 'rgba(39,29,25,0.10)')
-  g.fillStyle = edge
-  g.fillRect(0, 0, w, h)
+  g.putImageData(img, 0, 0)
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   t.channel = 1
-  t.anisotropy = texSpec(q).anisotropy
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
+  t.anisotropy = Math.min(16, texSpec(q).anisotropy * (q === 'low' ? 1 : 2))
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.magFilter = THREE.LinearFilter
   return t
 }
 
-/** Clean, close-woven worsted cloth for the private room: 2048×1024 for high/ultra (no blotchy wear, no seams). */
-export function cleanClothTexture(kind: 'pool' | 'snooker', q: Quality): THREE.CanvasTexture {
-  return cached(`clean-${kind}-${q}`, () => makeCleanCloth(kind, q))
+/**
+ * Fine woven felt normal map, generated from a tileable height field (no photo tiling: uniform fibres, no directional
+ * pattern, no seams). It tiles `CLOTH_TILE` times per metre and is sampled with uv (metres). Medium: 512, high and
+ * ultra: 1024, low: none (a flat normal costs nothing and the cloth still reads through its colour map and sheen).
+ */
+export const CLOTH_TILE = 2 // tiles per metre (one tile = 50 cm)
+export function clothNormalMap(q: Quality): THREE.Texture | null {
+  if (q === 'low') return null
+  return cached(`clothnormal-${q}`, () => makeClothNormal(q))
 }
 
-function makeCleanCloth(kind: 'pool' | 'snooker', q: Quality): THREE.CanvasTexture {
-  const w = q === 'low' ? 1024 : q === 'medium' ? 2048 : 2048
-  const h = w / 2
-  const [c, g] = canvas(w, h)
-  const r = rand(kind === 'pool' ? 71 : 79)
-  // bright, even ground: only a whisper of nap variation keeps it from looking like flat plastic
-  g.fillStyle = 'rgb(232,232,232)'
-  g.fillRect(0, 0, w, h)
-  for (let i = 0; i < 30; i++) blob(g, r() * w, r() * h, w * (0.06 + r() * 0.18), h * (0.04 + r() * 0.16), r() < 0.5 ? 220 : 242, 0.14)
-  // fine woven micro-structure: short horizontal threads with a tiny vertical weft every few pixels
-  const step = q === 'low' ? 4 : 3
-  const len = q === 'low' ? 8 : 10
-  for (let y = 0; y < h; y += step) {
-    g.fillStyle = y % (step * 2) === 0 ? 'rgba(255,255,255,0.10)' : 'rgba(130,130,130,0.075)'
-    for (let x = (y / step) % 2 === 0 ? 0 : len / 2; x < w; x += len) g.fillRect(x, y, len * 0.6, 1)
+function makeClothNormal(q: Quality): THREE.Texture {
+  const S = q === 'medium' ? 512 : 1024
+  const rnd = rand(211)
+  // tileable height field: soft felt nap (isotropic), combed fibres along the table length, and very broad softness.
+  // Kept low-frequency so the weave reads as fine cloth up close and melts into smooth velvet from further away.
+  const fine = tileNoise(28, 28, rnd)
+  const comb = tileNoise(8, 80, rnd)
+  const soft = tileNoise(5, 5, rnd)
+  const H = new Float32Array(S * S)
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) {
+      const u = (x + 0.5) / S
+      const v = (y + 0.5) / S
+      H[y * S + x] = fine(u, v) * 0.55 + comb(u, v) * 0.33 + soft(u, v) * 0.12
+    }
+  const out = new Uint8Array(S * S * 4)
+  const k = 0.75
+  for (let y = 0; y < S; y++)
+    for (let x = 0; x < S; x++) {
+      const xl = (x + S - 1) % S
+      const xr = (x + 1) % S
+      const yu = (y + S - 1) % S
+      const yd = (y + 1) % S
+      const dx = (H[y * S + xr]! - H[y * S + xl]!) * k
+      const dy = (H[yd * S + x]! - H[yu * S + x]!) * k
+      const l = Math.hypot(dx, dy, 1)
+      const i = (y * S + x) * 4
+      out[i] = Math.round(((-dx / l) * 0.5 + 0.5) * 255)
+      out[i + 1] = Math.round(((-dy / l) * 0.5 + 0.5) * 255)
+      out[i + 2] = Math.round(((1 / l) * 0.5 + 0.5) * 255)
+      out[i + 3] = 255
+    }
+  const t = new THREE.DataTexture(out, S, S, THREE.RGBAFormat)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(CLOTH_TILE, CLOTH_TILE)
+  t.generateMipmaps = true
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.magFilter = THREE.LinearFilter
+  t.anisotropy = Math.min(16, texSpec(q).anisotropy * 2)
+  t.needsUpdate = true
+  return t
+}
+
+/**
+ * Rich polished mahogany for the table's rails and cabinet, generated per pixel and tileable: warm red-brown ground
+ * with dark growth rings wandering along the grain (u), fine pores and a soft sheen streak. Replaces the dark photo
+ * wood that turned the rails almost black under the lamp.
+ */
+export function mahoganyTexture(q: Quality): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null
+  return cached(`mahogany-${q}`, () => makeMahogany(q))
+}
+
+function makeMahogany(q: Quality): THREE.CanvasTexture {
+  const S = q === 'low' ? 512 : 1024
+  const [c, g] = canvas(S, S)
+  const img = g.createImageData(S, S)
+  const d = img.data
+  const rnd = rand(97)
+  const low = tileNoise(3, 2, rnd)
+  const mid = tileNoise(9, 5, rnd)
+  const warp = tileNoise(4, 3, rnd)
+  const fib = tileNoise(30, 300, rnd) // long straight fibres along u
+  const fib2 = tileNoise(70, 420, rnd)
+  const pores = tileNoise(150, 70, rnd)
+  for (let y = 0; y < S; y++) {
+    const v = 1 - (y + 0.5) / S
+    for (let x = 0; x < S; x++) {
+      const u = (x + 0.5) / S
+      // growth rings: bands along the grain (v), gently bent along u and drifting slowly: straight, calm cathedral grain
+      const bend = Math.sin(u * Math.PI * 2 * 1 + Math.sin(v * Math.PI * 2) * 0.6) * 0.5 + Math.sin(u * Math.PI * 2 * 2 + 1.4) * 0.22 + (warp(u, v) - 0.5) * 0.7
+      const band = v * 21 + bend * 0.62 + (mid(u, v) - 0.5) * 0.8
+      const f = band - Math.floor(band)
+      // late wood: a soft dark line towards the end of each ring
+      const ring = smooth(0.45, 0.97, f) * (1 - smooth(0.97, 1.0, f) * 0.6)
+      // colour ramp: deep walnut → warm mahogany
+      let t = 0.52
+      t += (low(u, v) - 0.5) * 0.3
+      t += (fib(u, v) - 0.5) * 0.34
+      t += (fib2(u, v) - 0.5) * 0.2
+      t += (pores(u, v) - 0.5) * 0.14
+      t -= ring * 0.18
+      t = clamp01(t)
+      // dark 0x2e1810 → mid 0x5e3320 → light 0x86512f
+      let r: number
+      let gg: number
+      let b: number
+      if (t < 0.5) {
+        const k = t * 2
+        r = 46 + (94 - 46) * k
+        gg = 24 + (51 - 24) * k
+        b = 16 + (32 - 16) * k
+      } else {
+        const k = (t - 0.5) * 2
+        r = 94 + (134 - 94) * k
+        gg = 51 + (81 - 51) * k
+        b = 32 + (47 - 32) * k
+      }
+      const i = (y * S + x) * 4
+      d[i] = r
+      d[i + 1] = gg
+      d[i + 2] = b
+      d[i + 3] = 255
+    }
   }
-  if (q !== 'low') {
-    g.fillStyle = 'rgba(255,255,255,0.045)'
-    for (let x = 0; x < w; x += 6) g.fillRect(x, 0, 1, h)
-  }
-  // subtle soft nap sheen down the centre, no dirt, no chalk, no repair seams
-  const sheen = g.createLinearGradient(0, 0, 0, h)
-  sheen.addColorStop(0, 'rgba(255,255,255,0.05)')
-  sheen.addColorStop(0.5, 'rgba(255,255,255,0)')
-  sheen.addColorStop(1, 'rgba(255,255,255,0.05)')
-  g.fillStyle = sheen
-  g.fillRect(0, 0, w, h)
-  const edge = g.createLinearGradient(0, 0, 0, h)
-  edge.addColorStop(0, 'rgba(30,24,20,0.08)')
-  edge.addColorStop(0.06, 'rgba(30,24,20,0)')
-  edge.addColorStop(0.94, 'rgba(30,24,20,0)')
-  edge.addColorStop(1, 'rgba(30,24,20,0.08)')
-  g.fillStyle = edge
-  g.fillRect(0, 0, w, h)
+  g.putImageData(img, 0, 0)
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
-  t.channel = 1
-  t.anisotropy = Math.max(8, texSpec(q).anisotropy)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.anisotropy = Math.min(16, texSpec(q).anisotropy * 2)
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.magFilter = THREE.LinearFilter
   return t
 }
 
@@ -242,4 +384,3 @@ export function brushedTexture(): THREE.CanvasTexture {
     return t
   })
 }
-

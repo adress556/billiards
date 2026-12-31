@@ -597,6 +597,6 @@ describe('BallSet', () => {
   })
 
   it('ball textures have their own budget per level', () => {
-    expect(BALL_TEX).toEqual({ low: 256, medium: 512, high: 512, ultra: 1024 })
+    expect(BALL_TEX).toEqual({ low: 256, medium: 512, high: 1024, ultra: 1024 })
   })
 })

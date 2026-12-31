@@ -16,9 +16,9 @@
 
 <!-- Die vier Zahlen unten erzeugt tools/update-badges.mjs; tests/tools/readme-badges.test.ts prüft sie. -->
 <!-- badges:start — erzeugt von tools/update-badges.mjs, nicht von Hand ändern -->
-[![Unit-Tests: 1561](https://img.shields.io/badge/Unit--Tests-1561-2E9E5B?style=for-the-badge&logo=vitest&logoColor=white)](tests)
-[![Codezeilen: 38,5k](https://img.shields.io/badge/Codezeilen-38%2C5k-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](client)
-[![Testcode: 28,0k](https://img.shields.io/badge/Testcode-28%2C0k-7F52FF?style=for-the-badge&logo=vitest&logoColor=white)](tests)
+[![Unit-Tests: 1565](https://img.shields.io/badge/Unit--Tests-1565-2E9E5B?style=for-the-badge&logo=vitest&logoColor=white)](tests)
+[![Codezeilen: 39,2k](https://img.shields.io/badge/Codezeilen-39%2C2k-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](client)
+[![Testcode: 28,1k](https://img.shields.io/badge/Testcode-28%2C1k-7F52FF?style=for-the-badge&logo=vitest&logoColor=white)](tests)
 [![e2e-Prüfstellen: 108](https://img.shields.io/badge/e2e--Pr%C3%BCfstellen-108-2EAD33?style=for-the-badge&logo=playwright&logoColor=white)](e2e/run.mjs)
 <!-- badges:end -->
 

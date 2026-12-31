@@ -139,7 +139,9 @@ describe('Strength: 8-ball pot groups (fixed seeds)', () => {
     // (ease < 0.22 < minPotEase 0.35 / 0.22), so their one or two pots are flukes of a safety stroke, not attempts.
     // P6c relaxed this block by dropping the lv0 → lv1 step after its lv1 fell below lv0; P6d restores the original
     // P6b loop (all three steps ≥ 1) and keeps the P6c bound lv1 ≤ 2: both gated levels stay ≤ 2.
-    expect(counts).toEqual([1, 2, 9, 14])
+    // Pocket-mouth cue positions no longer force a raised cue (cue-reach fix), so level 2 converts one more hard
+    // ball than the P6d baseline (1, 2, 9, 14 → 1, 2, 10, 14).
+    expect(counts).toEqual([1, 2, 10, 14])
     for (let k = 0; k < 3; k++) expect(counts[k + 1]! - counts[k]!).toBeGreaterThanOrEqual(1)
     expect(counts[0]!).toBeLessThanOrEqual(2)
     expect(counts[1]!).toBeLessThanOrEqual(2)

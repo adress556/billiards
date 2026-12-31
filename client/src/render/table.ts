@@ -27,7 +27,7 @@ import {
   tableDims,
   tableSides,
 } from './table-geom.ts'
-import { brushedTexture, loadSurface, netTexture } from './textures.ts'
+import { brushedTexture, loadSurface, mahoganyTexture, netTexture } from './textures.ts'
 import { trayBuild, trayEnds, troughFloor, troughFor } from './ball-return.ts'
 import type { Location } from './room.ts'
 
@@ -597,15 +597,15 @@ function addPocket(geo: Record<'cloth' | 'leather' | 'net' | 'underside', Geo>, 
   geo.leather.grid(rows, { hint: { x: c.x - cols[0]!.x, y: c.y - cols[0]!.y, z: 0 }, sharpRows: [false, true, false, false] })
   if (notch) addNotchCeiling(geo.underside, t, rows, notch, dt)
 
-  // leather roll along the rim, sitting on the metal fitting
+  // leather roll along the rim, sitting on the metal fitting: a clearly visible rounded lip round the whole mouth
   const top = t.railH + FITTING[t.kind]
-  const rr = pool ? 0.0045 : 0.004
-  const prof: [number, number][] = [[-0.4 * rr, top - 0.012]]
-  for (let k = 0; k <= 8; k++) {
-    const a = Math.PI - (Math.PI * k) / 8
-    prof.push([0.6 * rr + rr * Math.cos(a), top + rr * Math.sin(a) * (k === 0 || k === 8 ? 0 : 1)])
+  const rr = pool ? 0.0078 : 0.0074
+  const prof: [number, number][] = [[-0.5 * rr, top - 0.014]]
+  for (let k = 0; k <= 10; k++) {
+    const a = Math.PI - (Math.PI * k) / 10
+    prof.push([0.5 * rr + rr * Math.cos(a), top - 0.002 + rr * Math.sin(a) * (k === 0 || k === 10 ? 0.25 : 1)])
   }
-  prof.push([1.6 * rr + 0.0012, top - 0.0004])
+  prof.push([1.7 * rr + 0.0012, top - 0.0004])
   const rollRows = prof.map(([q, z]) => rim.map((m) => {
     const u = toC(m)
     return { x: m.x - u.x * q, y: m.y - u.y * q, z }
@@ -779,12 +779,12 @@ function addMarkings(g: Geo, t: Table): void {
   }
   if (t.kind === 'pool') {
     const s = poolSpots(t)
-    dot(s.foot, 0.006)
-    dot(s.head, 0.006)
+    dot(s.foot, 0.007)
+    dot(s.head, 0.007)
     return
   }
   const bx = baulkX(t)
-  const hw = 0.0013
+  const hw = 0.0019
   const hy = t.width / 2
   g.flat([{ x: bx - hw, y: -hy }, { x: bx + hw, y: -hy }, { x: bx + hw, y: hy }, { x: bx - hw, y: hy }], [], z)
   // the D: a half ring towards the baulk cushion
@@ -827,10 +827,10 @@ export function buildTable(t: Table, q: Quality, location: Location = 'club'): T
   const notches = friezeNotches(t)
   for (let p = 0; p < t.pockets.length; p++) {
     addPocket(geo, t, sides, p, dt, notches.find((n) => n.pocket === p))
-    // brass plates on the pool table; on the snooker table the wood runs round the pocket and a narrow dark iron
-    // edge carries the leather roll
-    const width = t.kind === 'pool' ? d.plate : 0.006
-    geo.plate.plate(platePolygon(t, sides, p, dt.arc, width), t.railH - 0.001, t.railH + FITTING[t.kind], t.kind === 'pool' ? 0.0016 : 0.0009)
+    // brass plates round the pool pockets; on the snooker table a wide ivory casting (as on the tournament tables)
+    // carries the leather roll
+    const width = d.plate
+    geo.plate.plate(platePolygon(t, sides, p, dt.arc, width), t.railH - 0.001, t.railH + FITTING[t.kind], t.kind === 'pool' ? 0.0022 : 0.0014)
   }
   if (t.kind === 'pool') {
     addDiamonds(geo.pearl, t)
@@ -1434,8 +1434,20 @@ function addDiveTableDetails(group: THREE.Group, t: Table, d: ReturnType<typeof 
 function tableMaterials(t: Table, q: Quality, location: Location = 'club'): Record<'cloth' | 'cushion' | 'wood' | 'plate' | 'leather' | 'net' | 'pearl' | 'chalk' | 'lining' | 'underside', THREE.Material> {
   const wood = loadSurface('wood', q, 0.9)
   const leather = loadSurface('leather', q, 3)
+  const mahogany = mahoganyTexture(q)
   const dive = location === 'dive'
   const miami = location === 'miami'
+  // clean, rich mahogany for the club and the private room; the dark photo wood stays for the dive tavern and miami
+  const rich = !dive && !miami ? mahogany : null
+  const brass = new THREE.MeshPhysicalMaterial({
+    name: 'brass',
+    color: dive ? 0x6b5130 : miami ? 0xd4a459 : location === 'private' ? 0xe0b76a : 0xd9ac60,
+    metalness: dive ? 0.88 : miami ? 0.96 : 0.72,
+    roughness: dive ? 0.42 : miami ? 0.24 : 0.32,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.28,
+    envMapIntensity: 1.25,
+  })
   return {
     // snooker: the rail's underside over the frieze notches (plain dark wood, seen only from below)
     underside: new THREE.MeshStandardMaterial({ name: 'underside', color: dive ? 0x18110c : miami ? 0x120e1a : location === 'private' ? 0x2a1a12 : 0x2a1a12, roughness: 0.88 }),
@@ -1443,56 +1455,58 @@ function tableMaterials(t: Table, q: Quality, location: Location = 'club'): Reco
     cushion: clothMaterial(t.kind, q, CLOTH_NORMAL.cushion, location, t),
     wood: new THREE.MeshPhysicalMaterial({
       name: 'wood',
-      color: dive ? 0x5c3c24 : miami ? 0x181422 : location === 'private' ? 0x905f3e : t.kind === 'pool' ? 0xc4826a : 0xb07454,
-      map: miami ? null : wood.map,
-      normalMap: miami ? null : wood.normalMap,
+      color: rich ? 0xffffff : dive ? 0x5c3c24 : miami ? 0x181422 : 0x905f3e,
+      map: miami ? null : rich ?? wood.map,
+      normalMap: miami || rich ? null : wood.normalMap,
       normalScale: new THREE.Vector2(.29, .29),
-      roughness: dive ? 0.52 : miami ? 0.14 : location === 'private' ? 0.34 : 0.45,
+      roughness: dive ? 0.52 : miami ? 0.14 : location === 'private' ? 0.3 : 0.38,
       metalness: miami ? 0.16 : 0,
       clearcoat: dive ? 0.36 : 1,
-      clearcoatRoughness: dive ? 0.38 : miami ? 0.04 : location === 'private' ? 0.06 : 0.07,
+      clearcoatRoughness: dive ? 0.38 : miami ? 0.04 : location === 'private' ? 0.05 : 0.06,
+      envMapIntensity: 1.0,
     }),
     plate: t.kind === 'pool'
-      ? // aged, darker brass: a bright polished plate mirrored the lamp's diffuser and, seen from the tv camera across a
-        // middle pocket, read as a yellow ball lying in the hole (2026-11-24)
+      ? // warm, satin tournament brass: bright enough to frame every pocket clearly from the top and the stands, but
+        // not a mirror that turns black against the dark room
+        dive
+        ? new THREE.MeshPhysicalMaterial({ name: 'brass', color: 0x6b5130, metalness: 0.88, roughness: 0.42, roughnessMap: brushedTexture() })
+        : brass
+      : // snooker: an ivory/bone casting around the mouth (like the tournament tables), clearly readable as an arc
         new THREE.MeshPhysicalMaterial({
-          name: 'brass',
-          color: dive ? 0x6b5130 : miami ? 0xd4a459 : location === 'private' ? 0xb89355 : 0x8a6b3f,
-          metalness: dive ? 0.88 : miami ? 0.96 : 1,
-          roughness: dive ? 0.42 : miami ? 0.24 : location === 'private' ? 0.3 : 0.42,
-          roughnessMap: brushedTexture(),
-        })
-      : new THREE.MeshPhysicalMaterial({
-          name: 'iron',
-          color: dive ? 0x35302c : miami ? 0xcfa058 : location === 'private' ? 0x9d8b6c : 0x4b4640,
-          metalness: dive ? 0.86 : miami ? 0.94 : 1,
-          roughness: dive ? 0.46 : miami ? 0.26 : location === 'private' ? 0.3 : 0.38,
-          roughnessMap: brushedTexture(),
+          name: 'ivory-pocket',
+          color: dive ? 0x35302c : miami ? 0xcfa058 : 0xf0e6d0,
+          metalness: dive ? 0.86 : miami ? 0.94 : 0.02,
+          roughness: dive ? 0.46 : miami ? 0.26 : 0.34,
+          clearcoat: dive ? 0 : 0.65,
+          clearcoatRoughness: 0.25,
+          envMapIntensity: 1.1,
         }),
     leather: new THREE.MeshPhysicalMaterial({
       name: 'leather',
-      color: dive ? 0x3e2418 : miami ? 0x2d1428 : location === 'private' ? 0x8a5b3f : 0x76503b,
-      map: leather.map,
+      color: dive ? 0x3e2418 : miami ? 0x2d1428 : t.kind === 'snooker' ? 0xf2e8d4 : location === 'private' ? 0x1d1611 : 0x0e0b09,
+      map: t.kind === 'snooker' && !dive && !miami ? null : leather.map,
       normalMap: leather.normalMap,
-      roughness: dive ? 0.54 : miami ? 0.36 : location === 'private' ? 0.42 : 0.46,
-      clearcoat: dive ? 0.28 : miami ? 0.46 : location === 'private' ? 0.45 : 0.36,
-      clearcoatRoughness: dive ? 0.44 : 0.35,
+      normalScale: new THREE.Vector2(.7, .7),
+      roughness: dive ? 0.54 : miami ? 0.36 : t.kind === 'snooker' ? 0.38 : 0.6,
+      specularIntensity: t.kind === 'snooker' ? 1 : 0.35,
+      clearcoat: dive ? 0.28 : miami ? 0.46 : t.kind === 'snooker' ? 0.55 : 0.06,
+      clearcoatRoughness: 0.32,
+      envMapIntensity: t.kind === 'snooker' ? 1 : 0.35,
       side: THREE.DoubleSide,
     }),
     net: t.kind === 'pool'
       ? // pool: the tube under the leather and the chute's floor the ball lands on (and the inside of the ball return's
-        // hood) — dark, matt rubber, faintly seen in the lamp's light
-        new THREE.MeshStandardMaterial({ name: 'hole', color: 0x1e1712, roughness: 0.85, side: THREE.DoubleSide })
-      : // snooker's net hangs from a dark leather throat in a notch of the frieze
+        // hood) — a deep, dark hole, faintly seen in the lamp's light
+        new THREE.MeshStandardMaterial({ name: 'hole', color: 0x16110d, roughness: 0.88, side: THREE.DoubleSide })
+      : // snooker's net hangs from the leather throat in a notch of the frieze: a light cord (white net bags)
         oldPocketsOn()
         ? new THREE.MeshStandardMaterial({ name: 'net', color: 0x2a201a, roughness: 0.9, side: THREE.DoubleSide }) // `&oldpocket=1`: the closed cup
-        : // a light cord with open mesh (alpha map): the ball deep in the net is seen through it from the side
-          new THREE.MeshStandardMaterial({ name: 'net', color: 0x6a5440, alphaMap: netTexture(40), alphaTest: 0.5, roughness: 0.9, side: THREE.DoubleSide }),
+        : new THREE.MeshStandardMaterial({ name: 'net', color: 0xeee9dc, alphaMap: netTexture(40), alphaTest: 0.5, roughness: 0.88, side: THREE.DoubleSide }),
     // pool's ball return: a dark, matt felt lining the tray, so the balls' colours read
     lining: new THREE.MeshStandardMaterial({ name: 'lining', color: dive ? 0x1e1813 : miami ? 0x0f2736 : location === 'private' ? 0x33271f : 0x2e231c, roughness: 0.94 }),
     pearl: new THREE.MeshPhysicalMaterial({
       name: 'pearl',
-      color: dive ? 0xb89658 : miami ? 0xebfbff : 0xf3eee2,
+      color: dive ? 0xb89658 : miami ? 0xebfbff : 0xf6f1e4,
       roughness: dive ? 0.34 : miami ? 0.05 : 0.2,
       metalness: dive ? 0.84 : miami ? 0.22 : 0,
       clearcoat: dive ? 0.3 : 1,
@@ -1502,10 +1516,10 @@ function tableMaterials(t: Table, q: Quality, location: Location = 'club'): Reco
     }),
     chalk: new THREE.MeshStandardMaterial({
       name: 'chalk',
-      color: dive ? 0xd6d0bc : 0xf2f0e6,
+      color: dive ? 0xd6d0bc : 0xfbfaf2,
       roughness: 1,
       transparent: true,
-      opacity: dive ? 0.36 : 0.55,
+      opacity: dive ? 0.36 : 0.72,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,

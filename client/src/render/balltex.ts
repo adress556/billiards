@@ -87,7 +87,7 @@ export function paintBall(look: BallLook, W: number, H: number, glyph: Glyph): U
  * cannot be mistaken). Sampled bilinearly.
  */
 export function numberGlyph(n: number): Glyph {
-  const S = 160
+  const S = 256
   const c = document.createElement('canvas')
   c.width = c.height = S
   const g = c.getContext('2d')!
@@ -96,16 +96,16 @@ export function numberGlyph(n: number): Glyph {
   g.textBaseline = 'middle'
   const text = String(n)
   // box units: the canvas spans [−1, 1]; digits about 1.05 high, at most 1.3 wide (inside the circle of radius 1)
-  let px = S * 0.56
-  g.font = `700 ${px}px "Helvetica Neue", Helvetica, Arial, sans-serif`
+  let px = S * 0.58
+  g.font = `800 ${px}px "Helvetica Neue", Helvetica, Arial, sans-serif`
   const w = g.measureText(text).width
-  if (w > S * 0.62) {
-    px *= (S * 0.62) / w
-    g.font = `700 ${px}px "Helvetica Neue", Helvetica, Arial, sans-serif`
+  if (w > S * 0.64) {
+    px *= (S * 0.64) / w
+    g.font = `800 ${px}px "Helvetica Neue", Helvetica, Arial, sans-serif`
   }
   const dy = n === 6 || n === 9 ? -S * 0.04 : 0
   g.fillText(text, S / 2, S / 2 + S * 0.02 + dy)
-  if (n === 6 || n === 9) g.fillRect(S * 0.4, S / 2 + px * 0.42 + dy, S * 0.2, S * 0.035)
+  if (n === 6 || n === 9) g.fillRect(S * 0.38, S / 2 + px * 0.44 + dy, S * 0.24, S * 0.04)
   const a = g.getImageData(0, 0, S, S).data
   const at = (i: number, j: number) => a[(Math.min(S - 1, Math.max(0, j)) * S + Math.min(S - 1, Math.max(0, i))) * 4 + 3]! / 255
   return (sx, sy) => {
@@ -124,7 +124,7 @@ export function numberGlyph(n: number): Glyph {
  * a few hundred pixels on screen, and 15 maps are made at once (GPU incl. mipmaps: 256 → 0.17 MB, 512 → 0.70 MB,
  * 1024 → 2.8 MB each).
  */
-export const BALL_TEX: Record<Quality, 256 | 512 | 1024> = { low: 256, medium: 512, high: 512, ultra: 1024 }
+export const BALL_TEX: Record<Quality, 256 | 512 | 1024> = { low: 256, medium: 512, high: 1024, ultra: 1024 }
 
 /**
  * The texture of a numbered ball for a quality level, or null for a ball without a number (every stripe ball has one,

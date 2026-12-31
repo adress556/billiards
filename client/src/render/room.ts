@@ -7,7 +7,7 @@ import type { Table } from '../../../shared/sim/index.ts'
 import { kelvinColor, PRACTICAL_KELVIN } from './lighting.ts'
 import type { Quality } from './quality.ts'
 import { tableDims } from './table-geom.ts'
-import { loadSurface, type TexName } from './textures.ts'
+import { loadSurface, mahoganyTexture, type TexName } from './textures.ts'
 import { buildMiamiRoom } from './room-miami.ts'
 import { buildDiveRoom } from './room-dive.ts'
 import { buildPrivateRoom } from './room-private.ts'
@@ -346,7 +346,7 @@ export function buildRoom(t: Table, q: Quality, deps: RoomDeps = DEFAULT_DEPS, l
   add(
     'floor',
     floorGeo.translate(0, fy, 0),
-    new THREE.MeshStandardMaterial({ name: 'floor', color: 0x6a5446, map: floorTex.map, roughnessMap: floorTex.roughnessMap ?? null, roughness: floorTex.roughnessMap ? 1.65 : 0.8 }),
+    new THREE.MeshStandardMaterial({ name: 'floor', color: 0x8a6f55, map: floorTex.map, roughnessMap: floorTex.roughnessMap ?? null, roughness: floorTex.roughnessMap ? 1.5 : 0.8 }),
     { cast: false, receive: false },
   )
   const d = tableDims(t)
@@ -377,11 +377,13 @@ export function buildRoom(t: Table, q: Quality, deps: RoomDeps = DEFAULT_DEPS, l
     new THREE.PlaneGeometry(2 * hz, ROOM_H).rotateY(-Math.PI / 2).translate(hx, yc, 0),
     new THREE.PlaneGeometry(2 * hx, 2 * hz).rotateX(Math.PI / 2).translate(0, fy + ROOM_H, 0), // ceiling, facing down
   ])!
-  add('walls', wallGeo, new THREE.MeshStandardMaterial({ name: 'plaster', color: 0x2b2420, roughness: 0.95 }))
+  add('walls', wallGeo, new THREE.MeshStandardMaterial({ name: 'plaster', color: 0x40342b, roughness: 0.95 }))
 
   // dark wood panelling, 1.05 m high; its own copy of the wood map (not the table's: disposing the room must not
   // free the table's texture), lacquered so the cap rail catches a line of light
   const wood = deps.surface('wood', q, 1.1)
+  const mahog = mahoganyTexture(q)
+  const woodMap = mahog ?? wood.map
   const ph = 1.05
   const pd = 0.03
   const panel = mergeGeometries([
@@ -390,7 +392,7 @@ export function buildRoom(t: Table, q: Quality, deps: RoomDeps = DEFAULT_DEPS, l
     box(pd, ph, 2 * hz, -hx + pd / 2, fy + ph / 2, 0),
     box(pd, ph, 2 * hz, hx - pd / 2, fy + ph / 2, 0),
   ])!
-  add('panelling', panel, new THREE.MeshPhysicalMaterial({ name: 'panel', color: 0x3a2418, map: wood.map, roughness: 0.55, clearcoat: 0.4, clearcoatRoughness: 0.3 }))
+  add('panelling', panel, new THREE.MeshPhysicalMaterial({ name: 'panel', color: mahog ? 0xcbb8a2 : 0x3a2418, map: woodMap, roughness: 0.52, clearcoat: 0.45, clearcoatRoughness: 0.28 }))
   // the cap rail: a block with a half-round nose (bullnose). Seen across the room the rail is only a few pixels tall,
   // and a flat lacquered top caught its highlight in a strip thinner than a pixel at a grazing angle, which broke into
   // dashes; the nose's normals sweep from up to forward, so the lamp and sconces draw a continuous line on it
@@ -409,7 +411,7 @@ export function buildRoom(t: Table, q: Quality, deps: RoomDeps = DEFAULT_DEPS, l
     rod(2 * hz, false, -hx + 0.06 - nose, 0),
     rod(2 * hz, false, hx - 0.06 + nose, 0),
   ])!
-  add('cap-rail', cap, new THREE.MeshPhysicalMaterial({ name: 'cap-rail', color: 0x5a3824, map: wood.map, roughness: 0.42, clearcoat: 0.7, clearcoatRoughness: 0.32 }))
+  add('cap-rail', cap, new THREE.MeshPhysicalMaterial({ name: 'cap-rail', color: mahog ? 0xe2d2be : 0x5a3824, map: woodMap, roughness: 0.42, clearcoat: 0.7, clearcoatRoughness: 0.32 }))
 
   // --- the bar along the far wall (−z: behind the table from the spectator view) ---------------------------------
   const barLen = Math.min(3.6, 2 * hx - 1.6)
@@ -421,7 +423,7 @@ export function buildRoom(t: Table, q: Quality, deps: RoomDeps = DEFAULT_DEPS, l
     box(barLen, counterH - 0.05, 0.55, bx, fy + (counterH - 0.05) / 2, cz),
     box(barLen + 0.12, 0.05, 0.68, bx, fy + counterH - 0.025, cz + 0.03), // the top, overhanging towards the room
   ])!
-  add('bar-counter', counter, new THREE.MeshPhysicalMaterial({ name: 'bar-wood', color: 0x4a2c1c, map: wood.map, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.15 }))
+  add('bar-counter', counter, new THREE.MeshPhysicalMaterial({ name: 'bar-wood', color: mahog ? 0xd6c2ac : 0x4a2c1c, map: woodMap, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.15 }))
   // a warm strip under the counter's top edge, and one along the foot
   const glow = mergeGeometries([
     box(barLen, 0.012, 0.012, bx, fy + counterH - 0.06, cz + 0.37),
@@ -574,7 +576,7 @@ export function buildRoom(t: Table, q: Quality, deps: RoomDeps = DEFAULT_DEPS, l
   add('bar-stool-brass', mergeGeometries(stoolBrass)!, clubBrassMat)
 
   // --- Classic Billiard Salon Details: Coffered oak ceiling beams, framed paintings, cue rack, scoreboard & club lounge ---
-  const darkOakMat = new THREE.MeshStandardMaterial({ name: 'club-oak', color: 0x2e1c12, map: wood.map, roughness: 0.55 })
+  const darkOakMat = new THREE.MeshStandardMaterial({ name: 'club-oak', color: mahog ? 0xbca892 : 0x2e1c12, map: woodMap, roughness: 0.5 })
   add(
     'ceiling-beams',
     mergeGeometries([
@@ -586,15 +588,16 @@ export function buildRoom(t: Table, q: Quality, deps: RoomDeps = DEFAULT_DEPS, l
     darkOakMat,
   )
 
-  // Framed vintage billiard oil paintings on the +x and -x walls
+  // Framed vintage billiard oil paintings and a pair of smaller prints flanking the main one on the far wall (+x),
+  // like the picture walls of a real billiard room (they face the aim camera)
   const frameGeos: THREE.BufferGeometry[] = []
-  const artSpots: [number, number, number, number][] = [
-    [hx - 0.03, 0, -Math.PI / 2, 1],
-    [-hx + 0.03, hz * 0.28, Math.PI / 2, 2],
+  const artSpots: [number, number, number, number, number, number][] = [
+    [hx - 0.03, 0, -Math.PI / 2, 1, 1.05, 0.78],
+    [-hx + 0.03, hz * 0.28, Math.PI / 2, 2, 1.05, 0.78],
+    [hx - 0.03, 0.98, -Math.PI / 2, 3, 0.62, 0.78],
+    [hx - 0.03, -0.98, -Math.PI / 2, 4, 0.62, 0.78],
   ]
-  for (const [ax, az, ry, seed] of artSpots) {
-    const aw = 1.05
-    const ah = 0.78
+  for (const [ax, az, ry, seed, aw, ah] of artSpots) {
     const ay = fy + 1.85
     add(
       `club-art-${seed}`,

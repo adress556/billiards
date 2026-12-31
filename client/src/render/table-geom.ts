@@ -47,8 +47,8 @@ export type Dims = {
 
 export function tableDims(t: Table): Dims {
   return t.kind === 'pool'
-    ? { cushion: 0.048, rail: 0.128, edge: 0.014, corner: 0.035, bodyBottom: -0.235, floor: -0.79, plate: 0.03 }
-    : { cushion: 0.046, rail: 0.112, edge: 0.012, corner: 0.03, bodyBottom: -0.25, floor: -0.835, plate: 0.022 }
+    ? { cushion: 0.048, rail: 0.128, edge: 0.014, corner: 0.035, bodyBottom: -0.235, floor: -0.79, plate: 0.044 }
+    : { cushion: 0.046, rail: 0.112, edge: 0.012, corner: 0.03, bodyBottom: -0.25, floor: -0.835, plate: 0.026 }
 }
 
 const sub = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x - b.x, y: a.y - b.y })

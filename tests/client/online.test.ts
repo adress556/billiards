@@ -29,10 +29,10 @@ function serverShot(g: Game, input: PlayInput, seat: 0 | 1): { msg: ServerMsg; a
 }
 
 /** An online game, seated, the frame started with `g`; the local strokes through the synchronous runner. */
-function seated(seat: 0 | 1, g = newGame('8ball', 7, 0), runner: ShotRunner = new SyncRunner()) {
+function seated(seat: 0 | 1, g = newGame('8ball', 7, 0), runner: ShotRunner = new SyncRunner(), optimistic = false) {
   const f = fakeConnection()
   const warn = vi.fn()
-  const online = new OnlineGame(f.conn, { runner, warn, setTimeout: f.timers.setTimeout, clearTimeout: f.timers.clearTimeout })
+  const online = new OnlineGame(f.conn, { runner, warn, optimistic, setTimeout: f.timers.setTimeout, clearTimeout: f.timers.clearTimeout })
   f.last().open()
   f.last().deliver({ t: 'room', code: 'ABCDEF', seat, token: 'aa11', kind: g.kind })
   f.last().deliver({ t: 'start', pots: [], game: wire(g), names: ['Ann', ''], seat, clock: { seat: 0, kind: 'shot', leftMs: 60000 } })
@@ -62,6 +62,41 @@ describe('OnlineGame', () => {
     expect(gameHash(out.game)).toBe(gameHash(after))
     expect(warn).not.toHaveBeenCalled()
     expect(sock().msgs().filter((m) => m.t === 'shot')).toHaveLength(1)
+  })
+
+  it('optimistic own stroke plays the local picture before the server answers, then verifies its hash', async () => {
+    const { online, g, sock, warn } = seated(0, newGame('8ball', 7, 0), new SyncRunner(), true)
+    const input = breakInput(g)
+    const p = online.run(online.game!, input)
+    const { msg, after } = serverShot(g, input, 0)
+    // No server answer yet: the local stroke still resolves so playback need not wait for the round trip.
+    const out = await p
+    expect(out.result.ok).toBe(true)
+    expect(gameHash(out.game)).toBe(gameHash(after))
+    expect(warn).not.toHaveBeenCalled()
+    sock().deliver(msg)
+    await Promise.resolve()
+    expect(warn).not.toHaveBeenCalled()
+    expect(sock().msgs().filter((m) => m.t === 'shot')).toHaveLength(1)
+  })
+
+  it('optimistic own stroke notices a server hash mismatch in the background and asks for the state', async () => {
+    const { online, g, sock, warn } = seated(0, newGame('8ball', 7, 0), new SyncRunner(), true)
+    const input = breakInput(g)
+    const events: string[] = []
+    online.on((e) => events.push(e.t))
+    const p = online.run(online.game!, input)
+    const out = await p
+    const { msg } = serverShot(g, input, 0)
+    sock().deliver({ ...msg, hash: '00000000' } as ServerMsg)
+    await Promise.resolve()
+    expect(warn).toHaveBeenCalledTimes(1)
+    expect(sock().msgs().at(-1)).toEqual({ t: 'sync' })
+    // the server's next state is emitted for the session to adopt at rest
+    const server = structuredClone(out.game)
+    server.shotNo += 1
+    sock().deliver({ t: 'state', game: server, names: ['Ann', ''], seat: 0, clock: null, pots: [] })
+    expect(events).toContain('state')
   })
 
   it('own stroke with a hash mismatch: one warning with both hashes and the shotNo, `sync`, the server state adopted', async () => {

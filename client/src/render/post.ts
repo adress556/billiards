@@ -46,7 +46,7 @@ export const POST = {
   gtao: { radius: 0.09, distanceExponent: 1.4, thickness: 0.6, scale: 1, samples: 16, blend: 0.75 },
   /** Depth of field: blur per metre off the focus distance (UV units), capped. */
   bokeh: { aperture: 0.0012, maxblur: 0.005 },
-  vignette: { strength: 0.32, inner: 0.35, outer: 0.95 },
+  vignette: { strength: 0.16, inner: 0.48, outer: 1.0 },
   /** MSAA samples for the scene draw where there is no SMAA (see `msaaSamples`). */
   samples: 4,
 } as const

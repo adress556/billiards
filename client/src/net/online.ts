@@ -146,6 +146,8 @@ export class OnlineGame implements ShotRunner {
   private readonly now: () => number
   private readonly wallNow: () => number
   private readonly checkHash: boolean
+  /** Show an own stroke from the local worker as soon as it is ready; the server answer is verified in the background. */
+  private readonly optimistic: boolean
 
   constructor(
     readonly conn: Connection,
@@ -160,11 +162,14 @@ export class OnlineGame implements ShotRunner {
       wallNow?: () => number
       /** Debug only (`&nohash=1`, the e2e counter variant): false never compares the hashes. */
       checkHash?: boolean
+      /** Let own strokes play from the local worker without waiting for the server round trip (hash still checked). */
+      optimistic?: boolean
       /** The build version sent with create / join (default: this page's; debug `&fakev=`). */
       version?: string
     },
   ) {
     this.version = o.version ?? BUILD
+    this.optimistic = o.optimistic ?? false
     this.runner = o.runner
     this.now = o.now ?? (() => performance.now())
     this.wallNow = o.wallNow ?? (() => Date.now())
@@ -326,7 +331,7 @@ export class OnlineGame implements ShotRunner {
     let local = this.simulate(game, input)
     if (!this.conn.send({ t: 'shot', shotNo, input })) return lost()
     let errored: NetError | null = null
-    const a = await this.wait<Answer>(
+    const answer = this.wait<Answer>(
       (done) => {
         const own = { shotNo, errored: null as NetError | null, resolve: (x: Answer) => ((errored = own.errored), done(x)) }
         this.ownAnswer = own
@@ -337,18 +342,60 @@ export class OnlineGame implements ShotRunner {
       },
       () => ({ t: 'lost' }),
     )
+    if (this.optimistic) {
+      const out = await local
+      if (!('error' in out) && out.result.ok) {
+        // Play the deterministic local picture at once; the server's answer still checks the hash and parks its
+        // state (if any) for the next rest, so a mismatch or refusal is adopted without stalling every stroke.
+        void answer.then((a) => this.afterOptimistic(out, a))
+        return out
+      }
+      local = Promise.resolve(out)
+    }
+    return this.settleShoot(game, shotNo, local, answer, () => errored)
+  }
+
+  /** Finishes an own stroke against the server's answer (the original, server-first path). */
+  private async settleShoot(
+    game: Game,
+    shotNo: number,
+    local: Promise<RunOut | { error: unknown }> | RunOut | { error: unknown },
+    answer: Promise<Answer>,
+    errored: () => NetError | null,
+  ): Promise<RunOut> {
+    const lost = (): RunOut => ({ result: { ok: false, reason: 'lost' }, snaps: [], game })
+    const a = await answer
     if (a.t === 'lost') return lost()
     if (a.t === 'state') {
       // the connection dropped with the stroke out, or the server answered an error: the state is the truth
       if (a.game.shotNo === shotNo) {
         this.emit({ t: 'state', game: a.game })
-        return { result: { ok: false, reason: errored ?? 'lost' }, snaps: [], game }
+        return { result: { ok: false, reason: errored() ?? 'lost' }, snaps: [], game }
       }
       return this.endOn(await local, a.game)
     }
     // the server played its own move for this seat (the clock ran out): that one is shown
     if (a.move.auto) local = this.simulate(game, a.move.input)
     return this.check(await local, a.move)
+  }
+
+  /** Verifies an already-playing own stroke when the server answers; any server state is parked by the session. */
+  private async afterOptimistic(local: RunOut, a: Answer): Promise<void> {
+    if (a.t === 'lost') return
+    if (a.t === 'state') {
+      this.emit({ t: 'state', game: a.game })
+      return
+    }
+    if (a.move.auto) {
+      this.mismatch('auto', a.move.hash, a.move.shotNo)
+      return
+    }
+    const h = gameHash(local.game)
+    if (h === a.move.hash || !this.checkHash) {
+      this.passed(local.game.shotNo)
+      return
+    }
+    this.mismatch(h, a.move.hash, a.move.shotNo)
   }
 
   /**

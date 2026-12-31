@@ -1622,6 +1622,10 @@ export function createSession(d: SessionDeps) {
         holdArmed = !d.oldCam
         playClock = new PlayClock(null, reduced())
         changed()
+        // Show the first frame at t=0 before advancing: a slow worker/server answer can leave dt at its cap, and
+        // stepping into the playback on the transition frame would teleport the cue ball past its first moments.
+        snap = shots.snapshot(0)
+        return { step: 0, played: false }
       }
       const pb = demoPlayback ?? shots.playback
       if (!pb) return { step: dt, played: false }

@@ -80,6 +80,7 @@ describe('the computer plans with the elevation it plays (ruling R10)', () => {
 
   it('reachable: keeps a stroke that clears, lifts one that does not, null when no elevation clears', () => {
     const g = railGame()
+    cueAt(g).x = -0.2 // on the cushion, away from the middle pocket's open mouth
     const w = withCue(g.world, cueAt(g))
     const along = { dir: { x: 1, y: 0 }, power: 3, a: 0, b: 0, elev: ELEV }
     expect(reachable(w, along)).toBe(along)

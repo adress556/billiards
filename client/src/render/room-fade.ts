@@ -53,7 +53,7 @@ export function occluderGroupKey(name: string): string | null {
     return 'lounge'
   }
   if (name.startsWith('dj-') || name.startsWith('jukebox') || name === 'guitar-amp' || name.startsWith('amp-')) return 'dj'
-  if (name === 'ceiling-beams' || name === 'beams' || name === 'hvac-duct' || name === 'architecture') return 'ceiling'
+  if (name === 'ceiling-beams' || name === 'beams' || name === 'hvac-duct' || name === 'architecture' || name === 'ceiling-tray' || name === 'led-strips' || name === 'led-housings') return 'ceiling'
   return name
 }
 
@@ -79,6 +79,8 @@ type RoomCache = {
   camera: THREE.Vector3
   targets: THREE.Vector3[]
   count: number
+  rayClock: number
+  lastRayAt: number
 }
 
 function buildCache(room: THREE.Object3D): RoomCache {
@@ -144,7 +146,7 @@ function buildCache(room: THREE.Object3D): RoomCache {
 
   return {
     groups: [...byKey.values()], rayTargets, blocked: new Map(), camera: new THREE.Vector3(),
-    targets: Array.from({ length: 14 }, () => new THREE.Vector3()), count: -1,
+    targets: Array.from({ length: 14 }, () => new THREE.Vector3()), count: -1, rayClock: 0, lastRayAt: -1,
   }
 }
 
@@ -161,8 +163,8 @@ export function roomFadeMaterials(room: THREE.Object3D): THREE.Material[] {
 const raycaster = new THREE.Raycaster()
 const dirTmp = new THREE.Vector3()
 const boxHit = new THREE.Vector3()
-const occluderHits: THREE.Intersection[] = []
 const RAY_EPSILON_SQ = 0.0005 ** 2
+const RAY_INTERVAL = 0.05
 const rightTmp = new THREE.Vector3()
 const upVec = new THREE.Vector3(0, 1, 0)
 const targetsTmp = Array.from({ length: 14 }, () => new THREE.Vector3())
@@ -186,6 +188,7 @@ export function updateRoomOccluders(
   if (!cache.rayTargets.length) return
 
   const camPos = camera.position
+  cache.rayClock += Math.max(0, dt)
   let count = 0
   if (cue) {
     // 1. Cue ball centre
@@ -223,7 +226,8 @@ export function updateRoomOccluders(
   for (let i = 0; i < count && !moved; i++) {
     moved = targetsTmp[i]!.distanceToSquared(cache.targets[i]!) > RAY_EPSILON_SQ
   }
-  if (moved) {
+  if (moved && cache.rayClock - cache.lastRayAt >= RAY_INTERVAL) {
+    cache.lastRayAt = cache.rayClock
     cache.camera.copy(camPos)
     cache.count = count
     blocked.clear()
@@ -240,20 +244,16 @@ export function updateRoomOccluders(
       raycaster.set(camPos, dirTmp)
       raycaster.near = 0.05
       raycaster.far = dist - 0.06
-      for (const { mesh, bounds, group } of cache.rayTargets) {
+      for (const { bounds, group } of cache.rayTargets) {
         if (blocked.has(group)) continue
-        if (!bounds.containsPoint(camPos) && (
-          !raycaster.ray.intersectBox(bounds, boxHit) || boxHit.distanceToSquared(camPos) > raycaster.far ** 2
-        )) continue
-        // Every hit in front of the target counts; sorting hits and retesting the same group do no work for the fade.
-        mesh.raycast(raycaster, occluderHits)
-        if (occluderHits.length) {
-          let nearest = Infinity
-          for (const hit of occluderHits) nearest = Math.min(nearest, hit.distance)
-          // Close geometry reads as a luminous slice even at 10% opacity.
-          blocked.set(group, ROOM_FADE_MIN * THREE.MathUtils.smoothstep(nearest, .20, .58))
-          occluderHits.length = 0
-        }
+        // Box intersection is the blocker test: the room's props are tight boxes, and full mesh raycasts every
+        // moving frame were the main-thread hitch while the stroke camera followed the balls on phones.
+        if (!raycaster.ray.intersectBox(bounds, boxHit)) continue
+        const d2 = boxHit.distanceToSquared(camPos)
+        if (d2 > raycaster.far ** 2) continue
+        const nearest = Math.sqrt(d2)
+        // Close geometry reads as a luminous slice even at 10% opacity.
+        blocked.set(group, ROOM_FADE_MIN * THREE.MathUtils.smoothstep(nearest, .20, .58))
       }
     }
   }
