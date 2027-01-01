@@ -1,8 +1,8 @@
 import { onLang, t } from '../i18n.ts'
 
 /**
- * The aiming scale (bottom centre): a fine degree ruler with 1°/5°/10° ticks, a precise numeric angle readout and
- * left/right nudge buttons. Drag the ruler for 0.06°/px micro-aiming, tap a chevron for 0.2° steps (hold to repeat).
+ * The aiming scale (right edge, vertical): a fine degree ruler with 1°/5°/10° ticks, a precise numeric angle readout
+ * and nudge buttons. Drag the ruler up/down for 0.06°/px micro-aiming, tap a chevron for 0.2° steps (hold to repeat).
  * Coarse turns are a tap on the table (input/pointer.ts `aimAt`), so this widget is only for precise pocket-line work.
  */
 export interface AimScaleDeps {
@@ -16,8 +16,10 @@ export interface AimScaleDeps {
 export const AIM_STEP_DEG = 0.2
 /** Ruler drag sensitivity: one CSS pixel is 0.06° (1° needs ~17 px of drag). */
 export const AIM_DRAG_DEG_PER_PX = 0.06
-/** Ruler zoom: one degree is this many CSS pixels on the strip. */
-const PX_PER_DEG = 5.5
+/** Ruler drag commits a nudge only after this many degrees were accumulated (2 px at 0.06°/px): a resting finger's jitter cancels. */
+export const AIM_DRAG_COMMIT_DEG = 0.12
+/** Ruler zoom: one degree is this many CSS pixels on the vertical strip. */
+const PX_PER_DEG = 4.8
 const CHEVRON_L = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 const CHEVRON_R = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.5 5.5L16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 
@@ -56,7 +58,7 @@ export function createAimScale(root: HTMLElement, d: AimScaleDeps): { update(vis
   ruler.id = 'aim-ruler'
   ruler.setAttribute('role', 'slider')
   ruler.setAttribute('tabindex', '0')
-  ruler.setAttribute('aria-orientation', 'horizontal')
+  ruler.setAttribute('aria-orientation', 'vertical')
   const canvas = document.createElement('canvas')
   canvas.id = 'aim-ruler-canvas'
   ruler.append(canvas)
@@ -72,6 +74,7 @@ export function createAimScale(root: HTMLElement, d: AimScaleDeps): { update(vis
     ruler.setAttribute('aria-label', t('aim.scale'))
     ruler.title = t('aim.scaleHelp')
     snap.textContent = t('aim.snapped')
+    snap.title = t('aim.snapped')
   }
   labels()
   onLang(() => {
@@ -117,21 +120,30 @@ export function createAimScale(root: HTMLElement, d: AimScaleDeps): { update(vis
   hold(left, 1)
   hold(right, -1)
 
-  // Ruler drag: relative, 0.06° per CSS px, independent of the strip's zoom.
+  // Ruler drag: vertical, relative, 0.06° per CSS px, independent of the strip's zoom. Dragging up turns left
+  // (positive nudge, ticks then scroll down under the fixed gold pointer), dragging down turns right. Sub-commit
+  // movement waits in dragAccum, so a finger resting on the strip with ±1 px tremor does not wiggle the aim line.
   let dragId: number | null = null
-  let lastX = 0
+  let lastY = 0
+  let dragAccum = 0
   ruler.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     dragId = e.pointerId
-    lastX = e.clientX
+    lastY = e.clientY
+    dragAccum = 0
     ruler.setPointerCapture?.(e.pointerId)
     e.preventDefault()
   })
   ruler.addEventListener('pointermove', (e) => {
     if (dragId !== e.pointerId) return
-    const dx = e.clientX - lastX
-    lastX = e.clientX
-    if (dx !== 0) d.nudge(-dx * AIM_DRAG_DEG_PER_PX)
+    const dy = e.clientY - lastY
+    lastY = e.clientY
+    if (dy === 0) return
+    dragAccum += -dy * AIM_DRAG_DEG_PER_PX
+    if (Math.abs(dragAccum) >= AIM_DRAG_COMMIT_DEG) {
+      d.nudge(dragAccum)
+      dragAccum = 0
+    }
   })
   const endDrag = (e: PointerEvent) => {
     if (dragId === e.pointerId) dragId = null
@@ -167,42 +179,46 @@ export function createAimScale(root: HTMLElement, d: AimScaleDeps): { update(vis
     if (!ctx) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, cssW, cssH)
-    const center = cssW / 2
-    const half = cssW / 2 / PX_PER_DEG
+    const center = cssH / 2
+    const half = cssH / 2 / PX_PER_DEG
     const lo = Math.floor(deg - half) - 1
     const hi = Math.ceil(deg + half) + 1
-    ctx.font = '600 9px system-ui, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'top'
+    ctx.font = '600 8.5px system-ui, sans-serif'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
     for (let k = lo; k <= hi; k++) {
-      const x = center + (k - deg) * PX_PER_DEG
-      if (x < -10 || x > cssW + 10) continue
+      const y = center - (k - deg) * PX_PER_DEG
+      if (y < -10 || y > cssH + 10) continue
       const major = k % 5 === 0
       const ten = k % 10 === 0
-      ctx.strokeStyle = major ? 'rgba(246,241,230,.9)' : 'rgba(246,241,230,.36)'
-      ctx.lineWidth = major ? 1.4 : 1
+      const len = ten ? Math.min(12, cssW * 0.26) : major ? 8 : 5
+      ctx.strokeStyle = major ? 'rgba(250,246,236,.94)' : 'rgba(250,246,236,.5)'
+      ctx.lineWidth = major ? 1.35 : 1
       ctx.beginPath()
-      ctx.moveTo(x, 0)
-      ctx.lineTo(x, ten ? 12 : major ? 9 : 5)
+      ctx.moveTo(0, y)
+      ctx.lineTo(len, y)
       ctx.stroke()
-      if (ten && x > 16 && x < cssW - 16) {
+      if (ten && y > 7 && y < cssH - 7) {
         const label = ((k % 360) + 360) % 360
-        ctx.fillStyle = 'rgba(246,241,230,.68)'
-        ctx.fillText(`${label}°`, x, 14)
+        ctx.fillStyle = 'rgba(250,246,236,.78)'
+        ctx.fillText(`${label}°`, len + 3, y)
       }
     }
-    // centre hairline and gold pointer
-    ctx.strokeStyle = '#f0c27a'
-    ctx.lineWidth = 1.4
+    // fixed gold pointer on the left edge, pointing right at the current angle; a soft hairline carries it across
+    ctx.strokeStyle = 'rgba(240,194,122,.32)'
+    ctx.lineWidth = 1
     ctx.beginPath()
-    ctx.moveTo(center, 0)
-    ctx.lineTo(center, cssH - 9)
+    ctx.moveTo(0, center)
+    ctx.lineTo(cssW, center)
     ctx.stroke()
-    ctx.fillStyle = '#f0c27a'
+    const tip = Math.min(11, cssW * 0.3)
+    ctx.fillStyle = '#f3c76e'
     ctx.beginPath()
-    ctx.moveTo(center - 5, cssH)
-    ctx.lineTo(center + 5, cssH)
-    ctx.lineTo(center, cssH - 7)
+    ctx.moveTo(0, center - 5)
+    ctx.lineTo(tip, center - 5)
+    ctx.lineTo(tip + 5, center)
+    ctx.lineTo(tip, center + 5)
+    ctx.lineTo(0, center + 5)
     ctx.closePath()
     ctx.fill()
   }
