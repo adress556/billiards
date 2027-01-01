@@ -251,7 +251,7 @@ export function dropHole(t: Table, sides: Side[], p: number, arcSeg: number): Ve
   const radius = (dir: Vec2) => {
     // the front may reach out to the capture circle: it follows the jaw noses instead of leaving a cloth tongue
     // between the jaws and a smaller disc
-    let r = Math.min(cap, len(sub(rayExit(c, dir, open), c)))
+    let r = Math.min(rh, len(sub(rayExit(c, dir, open), c)))
     const towards = dir.x * mn.x + dir.y * mn.y // < 0: the ray heads for the mouth
     if (towards < 0) r = Math.min(r, ((c.x - cut.x) * mn.x + (c.y - cut.y) * mn.y) / -towards)
     return r
@@ -268,13 +268,13 @@ export function dropHole(t: Table, sides: Side[], p: number, arcSeg: number): Ve
     if (q) ts.add(param(q))
   }
   const h = (c.x - cut.x) * mn.x + (c.y - cut.y) * mn.y // centre's distance from the cut line
-  const rr = cap
+  const rr = rh
   if (Math.abs(h) < rr) {
     const w = Math.sqrt(rr * rr - h * h)
     const foot = { x: c.x - h * mn.x, y: c.y - h * mn.y }
     for (const sgn of [-1, 1]) ts.add(param({ x: foot.x + sgn * w * cutDir.x, y: foot.y + sgn * w * cutDir.y }))
   }
-  const front = [...ts]
+  let front = [...ts]
     .filter((u) => u > 1e-6 && u < 1 - 1e-6)
     .sort((x, y) => x - y)
     .map((u) => {
@@ -283,6 +283,40 @@ export function dropHole(t: Table, sides: Side[], p: number, arcSeg: number): Ve
       const r = radius(dir)
       return { x: c.x + r * dir.x, y: c.y + r * dir.y }
     })
+  // The front of the hole used to be cut straight across (a flat tombstone edge on the middle pockets). Bow that
+  // chord into a small round arc dropping to the mouth line, so the middle mouth reads as a clear U-shaped recess.
+  const onCut: number[] = []
+  for (let i = 0; i < front.length; i++) {
+    const q = front[i]!
+    if (Math.abs((q.x - cut.x) * mn.x + (q.y - cut.y) * mn.y) < 2e-5) onCut.push(i)
+  }
+  const i0 = onCut[0]
+  const i1 = onCut[onCut.length - 1]
+  if (onCut.length >= 2 && i0 !== undefined && i1 !== undefined && i0 > 0 && i1 < front.length - 1 && onCut.length === i1 - i0 + 1) {
+    const L = front[i0 - 1]!
+    const R = front[i1 + 1]!
+    const dx = R.x - L.x
+    const dy = R.y - L.y
+    const chord = Math.hypot(dx, dy)
+    if (chord > 1e-4) {
+      const a = chord / 2
+      const h = SHELF
+      const rc = (a * a + h * h) / (2 * h)
+      const tx = dx / chord
+      const ty = dy / chord
+      const nx = -mn.x
+      const ny = -mn.y
+      const mid = { x: (L.x + R.x) / 2, y: (L.y + R.y) / 2 }
+      const arc: Vec2[] = []
+      const steps = 12
+      for (let k = 1; k < steps; k++) {
+        const u = (-1 + (2 * k) / steps) * a
+        const s = (h - rc) + Math.sqrt(Math.max(0, rc * rc - u * u))
+        arc.push({ x: mid.x + tx * u + nx * s, y: mid.y + ty * u + ny * s })
+      }
+      front = [...front.slice(0, i0), ...arc, ...front.slice(i1 + 1)]
+    }
+  }
   return [...back, ...front]
 }
 
@@ -339,6 +373,78 @@ export function platePolygon(t: Table, sides: Side[], p: number, arcSeg: number,
   const poly = [back1, ...inner, back2, ...outer.reverse()]
   const e = d.rail - d.edge
   return clipRect(poly, t.length / 2 + e, t.width / 2 + e)
+}
+
+/**
+ * Clean collar plate around a pocket (pool brass / snooker ivory): a crisp rounded frame cut around the exact
+ * pocket rim, with straight, parallel edges along the rail (middle pocket: a rectangular collar with a circular
+ * bite; corner pocket: an L-shaped casting with a rounded outer corner and an inward-curving pocket mouth).
+ * The inner edge follows a circular arc of the rim radius so the plate never crosses the hole or the rubber.
+ */
+export function pocketCollar(t: Table, sides: Side[], p: number, arcSeg: number, width = tableDims(t).plate): Vec2[] {
+  const d = tableDims(t)
+  const [a, b] = around(sides, p)
+  const pocket = t.pockets[p]!
+  const c = pocket.c
+  const sx = pocket.kind === 'corner' ? Math.sign(c.x) : 1
+  const sy = Math.sign(c.y)
+  const hx = t.length / 2
+  const hy = t.width / 2
+  const cu = sx * c.x
+  const cv = sy * c.y
+  const len2 = (q: Vec2, r: Vec2) => Math.hypot(q.x - r.x, q.y - r.y)
+  const t1 = { x: sx * a.pts[3]!.x, y: sy * a.pts[3]!.y }
+  const t2 = { x: sx * b.pts[0]!.x, y: sy * b.pts[0]!.y }
+  const rh = Math.min((len2(t1, { x: cu, y: cv }) + len2(t2, { x: cu, y: cv })) / 2, pocket.r)
+  const pts: Vec2[] = []
+  const q = Math.max(4, Math.round(arcSeg / 4))
+  const map = (u: number, v: number) => pts.push({ x: sx * u, y: sy * v })
+  const arc = (u: number, v: number, r: number, a0: number, a1: number, n: number) => {
+    for (let k = 0; k <= n; k++) {
+      const ang = a0 + ((a1 - a0) * k) / n
+      map(u + r * Math.cos(ang), v + r * Math.sin(ang))
+    }
+  }
+  if (pocket.kind === 'middle') {
+    const half = pocket.r + width
+    const vi = hy + d.cushion + 0.0008
+    const vo = hy + d.rail - d.edge
+    const rc = Math.min(0.007, (vo - vi) * 0.25, half * 0.2)
+    const dv = vi - cv
+    const du = Math.sqrt(Math.max(0, rh * rh - dv * dv))
+    const angL = Math.atan2(dv, -du)
+    const angR = Math.atan2(dv, du)
+    map(-half, vi)
+    arc(cu, cv, rh, angL, angR, arcSeg)
+    map(half, vi)
+    map(half, vo - rc)
+    arc(half - rc, vo - rc, rc, 0, Math.PI / 2, q)
+    map(-half + rc, vo)
+    arc(-half + rc, vo - rc, rc, Math.PI / 2, Math.PI, q)
+  } else {
+    const ui = hx + d.cushion + 0.0008
+    const vi = hy + d.cushion + 0.0008
+    const uo = hx + d.rail - d.edge
+    const vo = hy + d.rail - d.edge
+    const leg = width + 0.058
+    const u0 = hx - leg
+    const v0 = hy - leg
+    const rc = Math.min(d.corner - d.edge, (uo - ui) * 0.3, (vo - vi) * 0.3)
+    const du = Math.sqrt(Math.max(0, rh * rh - (vi - cv) * (vi - cv)))
+    const dv = Math.sqrt(Math.max(0, rh * rh - (ui - cu) * (ui - cu)))
+    const angL = Math.atan2(vi - cv, -du)
+    const ang2 = Math.atan2(-dv, ui - cu)
+    map(u0, vi)
+    arc(cu, cv, rh, angL, ang2, arcSeg)
+    map(ui, v0)
+    map(uo - rc, v0)
+    arc(uo - rc, v0 + rc, rc, -Math.PI / 2, 0, q)
+    map(uo, vo - rc)
+    arc(uo - rc, vo - rc, rc, 0, Math.PI / 2, q)
+    map(u0 + rc, vo)
+    arc(u0 + rc, vo - rc, rc, Math.PI / 2, Math.PI, q)
+  }
+  return pts
 }
 
 /** Sutherland–Hodgman clip of a polygon to the rectangle |x| ≤ hx, |y| ≤ hy. */

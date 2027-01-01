@@ -20,7 +20,7 @@ import {
   oldPocketsOn,
   type Notch,
   offsetSide,
-  platePolygon,
+  pocketCollar,
   dropHole,
   railHole,
   railOutline,
@@ -318,9 +318,10 @@ class Geo {
 
 /** Segment counts per quality level. */
 export function detail(q: Quality): { arc: number; corner: number; lathe: number } {
-  if (q === 'low') return { arc: 10, corner: 4, lathe: 12 }
-  if (q === 'medium') return { arc: 16, corner: 6, lathe: 18 }
-  return { arc: 24, corner: 8, lathe: 28 }
+  // pockets are tiny but carry the strongest visual read on the table: even the low tier gets smooth circles
+  if (q === 'low') return { arc: 40, corner: 6, lathe: 24 }
+  if (q === 'medium') return { arc: 48, corner: 8, lathe: 32 }
+  return { arc: 56, corner: 10, lathe: 40 }
 }
 
 /** Cushion rubber covered in cloth, swept along every side, with caps at the jaw tips. */
@@ -542,26 +543,53 @@ function addLegs(g: Geo, t: Table, dt: ReturnType<typeof detail>): void {
 /** Height of the metal fitting round a pocket above the rail (brass plate on pool, iron edge on snooker). */
 const FITTING = { pool: 0.004, snooker: 0.002 } as const
 
+/** Crisp pale trim round the cloth edge of the drop hole: reads as the bright lip that frames every pocket mouth. */
+function addPocketRimTrim(g: Geo, t: Table, sides: Side[], p: number, dt: ReturnType<typeof detail>): void {
+  // A flat pale band lying ON the cloth, running outward from the drop-hole edge: it frames the mouth without
+  // floating over the black throat (which used to show a second inner line inside the hole).
+  const hole = dropHole(t, sides, p, dt.arc)
+  const c = t.pockets[p]!.c
+  const w = t.kind === 'pool' ? 0.0042 : 0.0034
+  const closed = [...hole, hole[0]!]
+  const inner = closed.map((q) => {
+    const l = Math.hypot(q.x - c.x, q.y - c.y) || 1
+    return { x: q.x + ((q.x - c.x) / l) * 0.0004, y: q.y + ((q.y - c.y) / l) * 0.0004, z: 0.0018 }
+  })
+  const outer = closed.map((q) => {
+    const l = Math.hypot(q.x - c.x, q.y - c.y) || 1
+    return { x: q.x + ((q.x - c.x) / l) * (0.0004 + w), y: q.y + ((q.y - c.y) / l) * (0.0004 + w), z: 0.0018 }
+  })
+  g.grid([inner, outer], { hint: { x: 0, y: 0, z: 1 } })
+}
+
 /**
  * A pocket: the cloth rolled over the front edge of the drop hole, a leather lining from the rail opening and the
  * shelf into a round throat at the capture radius, a rounded leather roll along the rim at the back, and the bag
  * below: a shallow net cup under the leather drop (pool: light cord, snooker: dark), where a potted ball rests in
  * view (table-geom.ts `pocketBag`).
  */
-function addPocket(geo: Record<'cloth' | 'leather' | 'net' | 'underside', Geo>, t: Table, sides: Side[], p: number, dt: ReturnType<typeof detail>, notch?: Notch): void {
+function addPocket(geo: Record<'cloth' | 'leather' | 'net' | 'underside' | 'trim', Geo>, t: Table, sides: Side[], p: number, dt: ReturnType<typeof detail>, notch?: Notch): void {
   const hole = dropHole(t, sides, p, dt.arc)
   const c = t.pockets[p]!.c
   const r = t.pockets[p]!.r
   const before = sides.find((s) => s.endPocket === p)!
   const after = sides.find((s) => s.startPocket === p)!
-  const rim = farArc(c, before.pts[3], after.pts[0], dt.arc) // the rail opening at the back, jaw tip to jaw tip
+  // Same rim radius as the drop hole and the plate collar: jaw tips stay outside on the cushion, so plate, roll and
+  // leather lining share one clean circular mouth instead of three slightly different circles.
+  const r1 = Math.hypot(before.pts[3]!.x - c.x, before.pts[3]!.y - c.y)
+  const r2 = Math.hypot(after.pts[0]!.x - c.x, after.pts[0]!.y - c.y)
+  const rimR = Math.min((r1 + r2) / 2, r)
+  const rim = farArc(c, before.pts[3], after.pts[0], dt.arc).map((q) => {
+    const l = Math.hypot(q.x - c.x, q.y - c.y)
+    return l > rimR ? { x: c.x + ((q.x - c.x) * rimR) / l, y: c.y + ((q.y - c.y) * rimR) / l } : q
+  }) // the rail opening at the back, jaw tip to jaw tip
   const front = hole.slice(dt.arc + 1) // cloth edge in front of the hole, from the second jaw tip round to the first
   const toC = (q: Vec2): Vec2 => {
     const l = Math.hypot(c.x - q.x, c.y - q.y)
     return { x: (c.x - q.x) / l, y: (c.y - q.y) / l }
   }
   // the cloth wraps over the slate edge: a quarter round of radius `wrap` from the shelf down into the hole
-  const wrap = 0.004
+  const wrap = 0.0025
   const wrapRows: P3[][] = []
   for (let k = 0; k <= 4; k++) {
     const a = ((Math.PI / 2) * k) / 4
@@ -573,7 +601,7 @@ function addPocket(geo: Record<'cloth' | 'leather' | 'net' | 'underside', Geo>, 
   geo.cloth.grid(wrapRows, {
     hint: { x: 0, y: 0, z: 1 },
     // a crisp dark lip into the pocket: the bright cloth stops sharply at the hole instead of fading gently
-    shade: t.kind === 'pool' ? [1, 0.82, 0.54, 0.3, 0.14] : [1, 0.9, 0.75, 0.58, 0.42],
+    shade: t.kind === 'pool' ? [1, 0.9, 0.72, 0.5, 0.28] : [1, 0.93, 0.8, 0.66, 0.5],
   })
   const wrapped = wrapRows[wrapRows.length - 1]!
   // lining columns: the rim at rail height, then the wrapped front edge
@@ -604,17 +632,19 @@ function addPocket(geo: Record<'cloth' | 'leather' | 'net' | 'underside', Geo>, 
   // leather roll along the rim, sitting on the metal fitting: a clearly visible rounded lip round the whole mouth
   const top = t.railH + FITTING[t.kind]
   const rr = pool ? 0.0078 : 0.0074
-  const prof: [number, number][] = [[-0.5 * rr, top - 0.014]]
+  const prof: [number, number][] = [[0, top - 0.008]]
   for (let k = 0; k <= 10; k++) {
     const a = Math.PI - (Math.PI * k) / 10
-    prof.push([0.5 * rr + rr * Math.cos(a), top - 0.002 + rr * Math.sin(a) * (k === 0 || k === 10 ? 0.25 : 1)])
+    const edge = k === 0 || k === 10
+    prof.push([0.5 * rr + 0.5 * rr * Math.cos(a), edge ? top + 0.0008 : top - 0.002 + rr * Math.sin(a)])
   }
-  prof.push([1.7 * rr + 0.0012, top - 0.0004])
+  prof.push([1.55 * rr + 0.001, top - 0.0028])
   const rollRows = prof.map(([q, z]) => rim.map((m) => {
     const u = toC(m)
     return { x: m.x - u.x * q, y: m.y - u.y * q, z }
   }))
-  geo.leather.grid(rollRows, { hint: { x: 0, y: 0, z: 1 } })
+  // pool: bright ivory-brass lip framing the pure black hole, instead of a black roll that melts into it
+  ;(pool ? geo.trim : geo.leather).grid(rollRows, { hint: { x: 0, y: 0, z: 1 } })
 
   // the bag (pool: a deep, dark tube; see `pocketBag`)
   const a0 = Math.atan2(cols[0]!.y - c.y, cols[0]!.x - c.x)
@@ -731,17 +761,6 @@ function addDiamonds(g: Geo, t: Table): void {
     for (const sx of [-1, 1]) rhomb(sx * (hx + mid), -hy + (k * t.width) / 4, 'y')
 }
 
-/** Pool: a small pearl dot at the centre of every pocket mouth, so the exact pot target reads clearly from any camera. */
-function addPocketCenters(g: Geo, t: Table): void {
-  const z = 0.0008
-  for (const p of t.pockets) {
-    const r = Math.max(0.008, Math.min(0.014, p.r * 0.24))
-    const pts: Vec2[] = []
-    for (let k = 0; k < 20; k++) pts.push({ x: p.c.x + r * Math.cos((2 * Math.PI * k) / 20), y: p.c.y + r * Math.sin((2 * Math.PI * k) / 20) })
-    g.flat(pts, [], z)
-  }
-}
-
 /** Custom Miami Vice faceted crystal diamond inlays set into the piano-black wood rails flanking every pocket. */
 function addMiamiPocketDiamonds(g: Geo, t: Table): void {
   const d = tableDims(t)
@@ -834,6 +853,7 @@ export function buildTable(t: Table, q: Quality, location: Location = 'club'): T
     chalk: new Geo(span),
     lining: new Geo(span),
     underside: new Geo(span),
+    trim: new Geo(span),
   }
   geo.cloth.flat(bedOutline(t, sides, dt.arc), [], 0)
   addCushions(geo.cushion, t, sides)
@@ -842,14 +862,14 @@ export function buildTable(t: Table, q: Quality, location: Location = 'club'): T
   const notches = friezeNotches(t)
   for (let p = 0; p < t.pockets.length; p++) {
     addPocket(geo, t, sides, p, dt, notches.find((n) => n.pocket === p))
-    // brass plates round the pool pockets; on the snooker table a wide ivory casting (as on the tournament tables)
-    // carries the leather roll
+    // bright, crisp pocket collar following the rail geometry (rectangular around middle pockets, L-shaped casting
+    // with a rounded outer corner at each corner pocket) + a pale lip framing the mouth
     const width = d.plate
-    geo.plate.plate(platePolygon(t, sides, p, dt.arc, width), t.railH - 0.001, t.railH + FITTING[t.kind], t.kind === 'pool' ? 0.0022 : 0.0014)
+    geo.plate.plate(pocketCollar(t, sides, p, dt.arc, width), t.railH - 0.001, t.railH + FITTING[t.kind], t.kind === 'pool' ? 0.0022 : 0.0014)
+    addPocketRimTrim(geo.trim, t, sides, p, dt)
   }
   if (t.kind === 'pool') {
     addDiamonds(geo.pearl, t)
-    addPocketCenters(geo.pearl, t)
     addReturn(geo, t)
   }
   if (location === 'miami') addMiamiPocketDiamonds(geo.pearl, t)
@@ -865,8 +885,8 @@ export function buildTable(t: Table, q: Quality, location: Location = 'club'): T
     // the cloth casts no shadow (the lamp's light passes the bed), and neither does the rail's underside over the
     // snooker notches: a real slate would stop the lamp's light there, but then a ball in a net hanging under the rail
     // would lie in the dark; this way the net and the ball in it are lit, as the room's light does on a real table
-    mesh.castShadow = name !== 'chalk' && name !== 'cloth' && name !== 'underside'
-    mesh.receiveShadow = name !== 'net'
+    mesh.castShadow = name !== 'chalk' && name !== 'cloth' && name !== 'underside' && name !== 'trim' && name !== 'net'
+    mesh.receiveShadow = name !== 'net' && name !== 'trim'
     if (name === 'chalk') mesh.renderOrder = 1
     group.add(mesh)
   }
@@ -1447,7 +1467,7 @@ function addDiveTableDetails(group: THREE.Group, t: Table, d: ReturnType<typeof 
   addMerged('dive-coin-op', chromes, chromeMat)
 }
 
-function tableMaterials(t: Table, q: Quality, location: Location = 'club'): Record<'cloth' | 'cushion' | 'wood' | 'plate' | 'leather' | 'net' | 'pearl' | 'chalk' | 'lining' | 'underside', THREE.Material> {
+function tableMaterials(t: Table, q: Quality, location: Location = 'club'): Record<'cloth' | 'cushion' | 'wood' | 'plate' | 'leather' | 'net' | 'pearl' | 'chalk' | 'lining' | 'underside' | 'trim', THREE.Material> {
   const wood = loadSurface('wood', q, 0.9)
   const leather = loadSurface('leather', q, 3)
   const mahogany = mahoganyTexture(q)
@@ -1514,13 +1534,23 @@ function tableMaterials(t: Table, q: Quality, location: Location = 'club'): Reco
       side: THREE.DoubleSide,
     }),
     net: t.kind === 'pool'
-      ? // pool: a guaranteed pure-black hole (unlit basic material) so the pocket mouth and the centre dot read sharply;
+      ? // pool: a guaranteed pure-black hole (unlit basic material) so the pocket mouth reads sharply;
         // this also covers the tube, the ball-return floor and the inside of the return's hood
         new THREE.MeshBasicMaterial({ name: 'hole', color: 0x000000, side: THREE.DoubleSide })
       : // snooker's net hangs from the leather throat in a notch of the frieze: a light cord (white net bags)
         oldPocketsOn()
         ? new THREE.MeshStandardMaterial({ name: 'net', color: 0x2a201a, roughness: 0.9, side: THREE.DoubleSide }) // `&oldpocket=1`: the closed cup
         : new THREE.MeshStandardMaterial({ name: 'net', color: 0xeee9dc, alphaMap: netTexture(40), alphaTest: 0.5, roughness: 0.88, side: THREE.DoubleSide }),
+    // pale metallic/ivory lip round every pocket mouth: keeps the jaw edges crisp and readable on phones
+    trim: new THREE.MeshStandardMaterial({
+      name: 'pocket-trim',
+      color: dive ? 0xc9ae7c : miami ? 0xe8f7ff : t.kind === 'snooker' ? 0xfbf3e2 : 0xfff0c4,
+      metalness: dive ? 0.74 : miami ? 0.85 : t.kind === 'snooker' ? 0.04 : 0.28,
+      roughness: dive ? 0.46 : miami ? 0.24 : 0.36,
+      emissive: dive ? 0x3b2c16 : miami ? 0x1c2f3a : t.kind === 'snooker' ? 0x554a36 : 0x735a24,
+      emissiveIntensity: dive ? 0.25 : miami ? 0.45 : t.kind === 'snooker' ? 0.38 : 0.55,
+      side: THREE.DoubleSide,
+    }),
     // pool's ball return: a dark, matt felt lining the tray, so the balls' colours read
     lining: new THREE.MeshStandardMaterial({ name: 'lining', color: dive ? 0x1e1813 : miami ? 0x0f2736 : location === 'private' ? 0x33271f : 0x2e231c, roughness: 0.94 }),
     pearl: new THREE.MeshPhysicalMaterial({

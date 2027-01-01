@@ -117,6 +117,17 @@ describe('computeGuideShot: accurate slim guide from the real simulation', () =>
     expect(dist).toBeLessThan(Math.hypot(OBJ.x - CUE.x, OBJ.y - CUE.y))
   })
 
+  it('cue line along the cushion passes across the middle pocket instead of being cut off there', () => {
+    const hy = table.width / 2
+    const cue = { x: -0.4, y: hy - R }
+    const g = computeGuideShot({ table, balls: [mkBall(0, cue.x, cue.y)] }, table, cue, shotOf(0, 3))
+    const path = g.lines.cuePath
+    expect(path.length).toBeGreaterThan(1)
+    const end = path[path.length - 1]!
+    expect(end.x).toBeGreaterThan(0.2)
+    expect(path.every((q) => Math.abs(q.x) > 0.02 || Math.abs(q.y - hy) > 0.02)).toBe(true)
+  })
+
   it('uses real cushion rebound and stays fast enough for live dragging', () => {
     const balls = ballsOf(CUE, { x: 0.2, y: 1.2 }) // object far off the line: first contact is the cushion
     const g = computeGuideShot({ table, balls }, table, CUE, shotOf(0, 3))

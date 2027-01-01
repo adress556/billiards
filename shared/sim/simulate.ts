@@ -214,6 +214,9 @@ export function step(w: World, dt: number, t: number, events: SimEvent[], scratc
   const { railH } = table
   const hx = table.length / 2 + R
   const hy = table.width / 2 + R
+  // A middle pocket only swallows a ball once its centre is at the mouth: the capture circle reaches R inside the
+  // nose line, so without this gate a ball rolling along the cushion (centre at halfWidth - R) was potted in passing.
+  const middleMouthY = table.width / 2 - 0.5 * R
   // segments all lie on or outside the cushion lines: a centre further than R inside cannot touch one
   const sx = table.length / 2 - R - CONTACT_RELEASE
   const sy = table.width / 2 - R - CONTACT_RELEASE
@@ -382,7 +385,8 @@ export function step(w: World, dt: number, t: number, events: SimEvent[], scratc
         const p = pockets[k]!
         const dx = b.p.x - p.c.x
         const dy = b.p.y - p.c.y
-        if (dx * dx + dy * dy < p.r * p.r) {
+        const atMouth = p.kind !== 'middle' || b.p.y * Math.sign(p.c.y) > middleMouthY
+        if (atMouth && dx * dx + dy * dy < p.r * p.r) {
           inPocket = true
           if (!(b.z < R)) break // high over the pocket: keeps flying
           const speed = Math.sqrt(b.v.x * b.v.x + b.v.y * b.v.y)

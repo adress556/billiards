@@ -188,14 +188,19 @@ describe('simulate', () => {
   })
 
   it('langsam an der Bande entlang an der Mitteltasche vorbei: endet, kein NaN', () => {
-    const t = pool
-    const hy = t.width / 2
-    const v = 0.3
-    const b = ball(0, -0.3, hy - t.R, v, 0, { x: 0, y: v / t.R, z: 0 })
-    const w: World = { table: t, balls: [b] }
-    const { time } = simulate(w)
-    expect(time).toBeLessThan(MAX_TIME)
-    expect(finite(w)).toBe(true)
+    for (const t of [pool, snooker]) {
+      const hy = t.width / 2
+      const v = 0.3
+      const b = ball(0, -0.3, hy - t.R, v, 0, { x: 0, y: v / t.R, z: 0 })
+      const w: World = { table: t, balls: [b] }
+      const { time, events } = simulate(w)
+      expect(time).toBeLessThan(MAX_TIME)
+      expect(finite(w)).toBe(true)
+      // rolling parallel to the cushion must pass the middle pocket, not be swallowed by its capture circle
+      expect(events.some((e) => e.type === 'pocket')).toBe(false)
+      expect(w.balls[0]!.potted).toBe(false)
+      expect(w.balls[0]!.p.x).toBeGreaterThan(0.05)
+    }
   })
 
   /** Cue ball rolling at 1 m/s into a half-ball hit; deflection (deg) once it rolls again. */

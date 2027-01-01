@@ -2,8 +2,8 @@
  * Quality levels (step-4 constraints) and the automatic choice between them (ported from Netzroller).
  * low: no shadow map (contact shadows only), no post-processing, pixel ratio 1.
  * medium: 1024 shadows, bloom. high: 2048 soft shadows, GTAO, bloom, SMAA. ultra: plus depth of field, 4096 shadows.
- * high draws at pixel ratio 1.5 (ultra 2): at 2 the high chain ran at 60 fps median but p90 33 ms on an M1 Pro, at 1.5
- * steadily 60 (12.8 ms uncapped; e2e/perf.mjs). Automatic quality tops out at high (AUTO_MAX); ultra is opt-in.
+ * medium/high draw at pixel ratio 2: crisp pocket mouths and guide edges on phone screens, where 1.5 left visible
+ * stair-stepping after the device upscale. Ultra adds depth of field and 4096 shadows above that.
  */
 export type Quality = 'low' | 'medium' | 'high' | 'ultra'
 export const LEVELS: Quality[] = ['low', 'medium', 'high', 'ultra']
@@ -28,8 +28,8 @@ export interface QualitySettings {
 
 export const QUALITY: Record<Quality, QualitySettings> = {
   low: { name: 'low', pixelRatio: 1, shadowMap: 0, shadowRadius: 0, areaLight: false, bloom: false, ao: false, smaa: false, dof: false },
-  medium: { name: 'medium', pixelRatio: 1.5, shadowMap: 1024, shadowRadius: 1.5, areaLight: false, bloom: true, ao: false, smaa: false, dof: false },
-  high: { name: 'high', pixelRatio: 1.5, shadowMap: 2048, shadowRadius: 5, areaLight: true, bloom: true, ao: true, smaa: true, dof: false },
+  medium: { name: 'medium', pixelRatio: 2, shadowMap: 1024, shadowRadius: 1.5, areaLight: false, bloom: true, ao: false, smaa: false, dof: false },
+  high: { name: 'high', pixelRatio: 2, shadowMap: 2048, shadowRadius: 5, areaLight: true, bloom: true, ao: true, smaa: true, dof: false },
   ultra: { name: 'ultra', pixelRatio: 2, shadowMap: 4096, shadowRadius: 10, areaLight: true, bloom: true, ao: true, smaa: true, dof: true },
 }
 
