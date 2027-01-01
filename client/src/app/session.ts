@@ -294,14 +294,20 @@ export function createSession(d: SessionDeps) {
   const magnet = new MagneticSnap()
   let snapCache: { key: string; targets: SnapTarget[]; hazards: HazardZone[] } | null = null
   const PREVIEW_PULL = 0.45 * PULL_MAX
-  /** Guide preview resolution: 1 % of pull, 0.02 spin/elevation (about 1.5 px on the spin disc). */
+  /** Guide preview resolution: 1 % of pull, 0.015 spin/elevation. */
   const GUIDE_PULL_STEP = 0.01 * PULL_MAX
-  const GUIDE_SPIN_STEP = 0.02
-  const GUIDE_ELEV_STEP = 0.02
-  /** Hysteresis: the guide moves only after this much change, so finger tremor cannot flip it back and forth. */
-  const GUIDE_PULL_BAND = GUIDE_PULL_STEP * 0.75
-  const GUIDE_SPIN_BAND = GUIDE_SPIN_STEP * 0.8
-  const GUIDE_ELEV_BAND = GUIDE_ELEV_STEP * 0.8
+  const GUIDE_SPIN_STEP = 0.015
+  const GUIDE_ELEV_STEP = 0.015
+  /**
+   * Hysteresis margins. The guide changes to the nearest grid value only once the input is more than half a step
+   * (the grid boundary) PLUS this margin away from the held value; after moving it, reversing back needs the same
+   * extra travel. A tremor smaller than the margin can therefore never flip the guide between two neighbouring levels,
+   * even when the finger rests exactly on a grid boundary. Power has an input low-pass already (touch), spin does not,
+   * so the spin margin is wider.
+   */
+  const GUIDE_PULL_HYST = GUIDE_PULL_STEP
+  const GUIDE_SPIN_HYST = GUIDE_SPIN_STEP * 1.5
+  const GUIDE_ELEV_HYST = GUIDE_ELEV_STEP * 1.5
   let guidePullHeld = Number.NaN
   let guideAHeld = Number.NaN
   let guideBHeld = Number.NaN
@@ -313,6 +319,12 @@ export function createSession(d: SessionDeps) {
     guideBHeld = Number.NaN
     guideElevHeld = Number.NaN
   }
+  /** Grid step with a true dead band around the boundary (see GUIDE_*_HYST). */
+  function heldStep(cur: number, prev: number, step: number, hyst: number): number {
+    if (!Number.isFinite(prev)) return Math.round(cur / step) * step
+    if (Math.abs(cur - prev) <= step * 0.5 + hyst) return prev
+    return Math.round(cur / step) * step
+  }
   function previewPull(): number {
     if (gesture !== null && gesture.now > 0) return Math.max(CANCEL_PULL, gesture.now)
     if (keyPulling && aim.state.pull > 0) return Math.max(CANCEL_PULL, aim.state.pull)
@@ -320,10 +332,10 @@ export function createSession(d: SessionDeps) {
     return aim.state.pull >= CANCEL_PULL ? aim.state.pull : PREVIEW_PULL
   }
   /**
-   * The inputs the aim guide previews with: live power, side/top spin and elevation, but through a small hysteresis
-   * quantizer. Deliberate changes (pulling 1 % further, dragging the spin dot by 0.5 %) move the guide at once, while
-   * finger tremor at a threshold (e.g. 53 % ↔ 54 %, or ±0.2 % spin) cannot flicker it. The actual stroke still uses
-   * the raw aim state. At rest the preview power is the nominal 45 % unless a debug pull is pinned.
+   * The inputs the aim guide previews with: live power, side/top spin and elevation, through a step grid with a dead
+   * band. Deliberate changes move the guide at once (in small stable steps), while finger tremor near a step boundary
+   * cannot flicker it back and forth. The actual stroke still uses the raw aim state. At rest the preview power is the
+   * nominal 45 % unless a debug pull is pinned.
    */
   function guideInputs(): { pull: number; a: number; b: number; elev: number } {
     const s = aim.state
@@ -333,17 +345,11 @@ export function createSession(d: SessionDeps) {
       guidePullHeld = target
     } else {
       if (!Number.isFinite(guidePullHeld)) guidePullHeld = target
-      if (Math.abs(target - guidePullHeld) >= GUIDE_PULL_BAND) {
-        guidePullHeld = Math.max(GUIDE_PULL_STEP, Math.min(PULL_MAX, Math.round(target / GUIDE_PULL_STEP) * GUIDE_PULL_STEP))
-      }
+      guidePullHeld = Math.max(GUIDE_PULL_STEP, Math.min(PULL_MAX, heldStep(target, guidePullHeld, GUIDE_PULL_STEP, GUIDE_PULL_HYST)))
     }
-    const held = (cur: number, prev: number, step: number, band: number): number => {
-      if (!Number.isFinite(prev)) return Math.round(cur / step) * step
-      return Math.abs(cur - prev) >= band ? Math.round(cur / step) * step : prev
-    }
-    guideAHeld = held(s.a, guideAHeld, GUIDE_SPIN_STEP, GUIDE_SPIN_BAND)
-    guideBHeld = held(s.b, guideBHeld, GUIDE_SPIN_STEP, GUIDE_SPIN_BAND)
-    guideElevHeld = Math.max(0, Math.min(ELEV_MAX, held(s.elev, guideElevHeld, GUIDE_ELEV_STEP, GUIDE_ELEV_BAND)))
+    guideAHeld = heldStep(s.a, guideAHeld, GUIDE_SPIN_STEP, GUIDE_SPIN_HYST)
+    guideBHeld = heldStep(s.b, guideBHeld, GUIDE_SPIN_STEP, GUIDE_SPIN_HYST)
+    guideElevHeld = Math.max(0, Math.min(ELEV_MAX, heldStep(s.elev, guideElevHeld, GUIDE_ELEV_STEP, GUIDE_ELEV_HYST)))
     const spin = clampSpin(guideAHeld, guideBHeld)
     return { pull: guidePullHeld, a: spin.a, b: spin.b, elev: guideElevHeld }
   }
