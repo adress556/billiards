@@ -220,11 +220,11 @@ export function bedOutline(t: Table, sides: Side[], arcSeg: number): Vec2[] {
 }
 
 /**
- * The hole the ball drops through: a disc round the pocket centre through both jaw tips (no wider than the capture
- * circle), cut by the pocket opening. Its back (`arcSeg` + 1 points, from the first jaw tip's direction to the
- * second's) lies under the back of the opening; its front, towards the table, ends at the jaws and a little behind
- * the mouth, so the cloth runs on as a shelf between the mouth and the hole.
- * Returns the closed outline: back arc first, then the front from the second jaw tip back (both tips excluded).
+ * The hole the ball drops through: one clean circular mouth round the pocket centre, through both jaw-tip
+ * directions (never wider than the capture circle). Its back (`arcSeg` + 1 points, from the first jaw tip's
+ * direction to the second's) lies under the rail; the rest of the round runs into the playing field, so the cloth
+ * is cut by a crisp circular arc with no shelf, tongue or straight chord.
+ * Returns the closed outline: back arc first, then the rest of the round back to the first jaw tip (tips excluded).
  */
 export function dropHole(t: Table, sides: Side[], p: number, arcSeg: number): Vec2[] {
   const [a, b] = around(sides, p)
@@ -237,85 +237,13 @@ export function dropHole(t: Table, sides: Side[], p: number, arcSeg: number): Ve
     const l = len(sub(q, c))
     return l > rh ? { x: c.x + ((q.x - c.x) * rh) / l, y: c.y + ((q.y - c.y) * rh) / l } : q
   })
-  const open = pocketOpening(t, sides, p, arcSeg)
   const rest = Math.sign(delta) * (TAU - Math.abs(delta))
-  const n = Math.max(6, Math.round(arcSeg * Math.abs(rest) / Math.abs(delta)))
-  // the front of the hole is the disc, cut straight a little behind the mouth line: the cloth runs on over the
-  // slate edge there (a narrow shelf), and never under the jaw rubber
-  const m1 = a.pts[2]
-  const m2 = b.pts[1]
-  const ml = len(sub(m2, m1))
-  let mn = { x: -(m2.y - m1.y) / ml, y: (m2.x - m1.x) / ml }
-  if (mn.x * (c.x - m1.x) + mn.y * (c.y - m1.y) < 0) mn = { x: -mn.x, y: -mn.y }
-  const cut = { x: m1.x + SHELF * mn.x, y: m1.y + SHELF * mn.y }
-  const radius = (dir: Vec2) => {
-    // the front may reach out to the capture circle: it follows the jaw noses instead of leaving a cloth tongue
-    // between the jaws and a smaller disc
-    let r = Math.min(rh, len(sub(rayExit(c, dir, open), c)))
-    const towards = dir.x * mn.x + dir.y * mn.y // < 0: the ray heads for the mouth
-    if (towards < 0) r = Math.min(r, ((c.x - cut.x) * mn.x + (c.y - cut.y) * mn.y) / -towards)
-    return r
-  }
-  // sample evenly, plus exactly at the corners of the outline (where the cut meets a jaw or the disc), so no chord
-  // between two samples cuts under the rubber
+  const n = Math.max(6, Math.round((arcSeg * Math.abs(rest)) / Math.abs(delta)))
   const start = a1 + delta
-  const param = (q: Vec2) => mod((Math.atan2(q.y - c.y, q.x - c.x) - start) * Math.sign(rest)) / Math.abs(rest)
-  const ts = new Set<number>()
-  for (let k = 1; k < n; k++) ts.add(k / n)
-  const cutDir = { x: -mn.y, y: mn.x }
-  for (const [p0, p1] of [[a.pts[2], a.pts[3]], [b.pts[0], b.pts[1]]] as const) {
-    const q = lineHit(p0, sub(p1, p0), cut, cutDir)
-    if (q) ts.add(param(q))
-  }
-  const h = (c.x - cut.x) * mn.x + (c.y - cut.y) * mn.y // centre's distance from the cut line
-  const rr = rh
-  if (Math.abs(h) < rr) {
-    const w = Math.sqrt(rr * rr - h * h)
-    const foot = { x: c.x - h * mn.x, y: c.y - h * mn.y }
-    for (const sgn of [-1, 1]) ts.add(param({ x: foot.x + sgn * w * cutDir.x, y: foot.y + sgn * w * cutDir.y }))
-  }
-  let front = [...ts]
-    .filter((u) => u > 1e-6 && u < 1 - 1e-6)
-    .sort((x, y) => x - y)
-    .map((u) => {
-      const ang = start + rest * u
-      const dir = { x: Math.cos(ang), y: Math.sin(ang) }
-      const r = radius(dir)
-      return { x: c.x + r * dir.x, y: c.y + r * dir.y }
-    })
-  // The front of the hole used to be cut straight across (a flat tombstone edge on the middle pockets). Bow that
-  // chord into a small round arc dropping to the mouth line, so the middle mouth reads as a clear U-shaped recess.
-  const onCut: number[] = []
-  for (let i = 0; i < front.length; i++) {
-    const q = front[i]!
-    if (Math.abs((q.x - cut.x) * mn.x + (q.y - cut.y) * mn.y) < 2e-5) onCut.push(i)
-  }
-  const i0 = onCut[0]
-  const i1 = onCut[onCut.length - 1]
-  if (onCut.length >= 2 && i0 !== undefined && i1 !== undefined && i0 > 0 && i1 < front.length - 1 && onCut.length === i1 - i0 + 1) {
-    const L = front[i0 - 1]!
-    const R = front[i1 + 1]!
-    const dx = R.x - L.x
-    const dy = R.y - L.y
-    const chord = Math.hypot(dx, dy)
-    if (chord > 1e-4) {
-      const a = chord / 2
-      const h = SHELF
-      const rc = (a * a + h * h) / (2 * h)
-      const tx = dx / chord
-      const ty = dy / chord
-      const nx = -mn.x
-      const ny = -mn.y
-      const mid = { x: (L.x + R.x) / 2, y: (L.y + R.y) / 2 }
-      const arc: Vec2[] = []
-      const steps = 12
-      for (let k = 1; k < steps; k++) {
-        const u = (-1 + (2 * k) / steps) * a
-        const s = (h - rc) + Math.sqrt(Math.max(0, rc * rc - u * u))
-        arc.push({ x: mid.x + tx * u + nx * s, y: mid.y + ty * u + ny * s })
-      }
-      front = [...front.slice(0, i0), ...arc, ...front.slice(i1 + 1)]
-    }
+  const front: Vec2[] = []
+  for (let k = 1; k < n; k++) {
+    const ang = start + (rest * k) / n
+    front.push({ x: c.x + rh * Math.cos(ang), y: c.y + rh * Math.sin(ang) })
   }
   return [...back, ...front]
 }
@@ -406,10 +334,10 @@ export function pocketCollar(t: Table, sides: Side[], p: number, arcSeg: number,
     }
   }
   if (pocket.kind === 'middle') {
-    const half = pocket.r + width
+    const half = rh + Math.min(width, rh * 0.38)
     const vi = hy + d.cushion + 0.0008
     const vo = hy + d.rail - d.edge
-    const rc = Math.min(0.007, (vo - vi) * 0.25, half * 0.2)
+    const rc = Math.min(0.0025, (vo - vi) * 0.1, half * 0.1)
     const dv = vi - cv
     const du = Math.sqrt(Math.max(0, rh * rh - dv * dv))
     const angL = Math.atan2(dv, -du)
@@ -426,7 +354,7 @@ export function pocketCollar(t: Table, sides: Side[], p: number, arcSeg: number,
     const vi = hy + d.cushion + 0.0008
     const uo = hx + d.rail - d.edge
     const vo = hy + d.rail - d.edge
-    const leg = width + 0.058
+    const leg = d.cushion + 0.004
     const u0 = hx - leg
     const v0 = hy - leg
     const rc = Math.min(d.corner - d.edge, (uo - ui) * 0.3, (vo - vi) * 0.3)

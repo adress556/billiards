@@ -49,6 +49,8 @@ export const isSpectator = (m: CamMode): boolean => m === 'tv' || m in SPECTATOR
 
 /** Vertical field of view of every rig pose: wider angles stretch the balls near the frame edge into eggs. */
 export const MAX_FOV = 40
+/** Top view uses a long lens from far above so rail height barely shifts pockets/shadows against the bed. */
+const TOP_FOV = 10
 export const AIM_PITCH = 25
 /** The aim camera stays at least this much (degrees) steeper than a raised cue. */
 export const AIM_ABOVE_CUE = 14
@@ -307,7 +309,7 @@ export function poseFor(mode: CamMode, t: Table, aspect: number, ctx: PoseCtx): 
     // portrait: screen up = +x (the long side runs up the screen); landscape: screen up = −z (sim +y)
     const up = portrait ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, -1)
     const toCam = new THREE.Vector3(0, 1, 0)
-    const p = overview(look, toCam, up, fov, aspect, t, ctx.safe, zoom)
+    const p = overview(look, toCam, up, TOP_FOV, aspect, t, ctx.safe, zoom)
     // when zoomed in on the top view, pan the focus smoothly toward the cue ball so pinch-zoom stays on the shot
     if (zoom < 1 && ctx.cue) {
       const k = Math.min(1, (1 - zoom) / 0.55)
